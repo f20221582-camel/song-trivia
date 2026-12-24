@@ -17,7 +17,7 @@ import com.songtrivia.data.Fact
 import com.songtrivia.data.SongMeta
 
 /** Posts the app's single, silent fact card (ID 1001), replacing it in place. */
-class TriviaNotifier(private val context: Context) {
+class TriviaNotifier(private val context: Context) : Card {
 
     fun ensureChannel() {
         val channel = NotificationChannel(
@@ -65,8 +65,11 @@ class TriviaNotifier(private val context: Context) {
         NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     }
 
+    override fun show(songKey: String, song: SongMeta, factIds: List<String>, facts: List<Fact>, index: Int) =
+        showFact(songKey, song, factIds, facts, index)
+
     /** Removes the card, e.g. when the song is paused or the music app is closed. */
-    fun clear() {
+    override fun clear() {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
 

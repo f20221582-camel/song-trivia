@@ -26,6 +26,9 @@ class FactPickerTest {
     @Test fun allRecentlyShownFallsBackToTheLeastRecentlyShownOne() =
         assertEquals(listOf(al), FactPicker.order(listOf(al, ar), mapOf("album|al" to now - 5 * day, "artist|ar" to now - day), now))
 
+    @Test fun anyInputOrderComesOutSongAlbumArtist() =
+        assertEquals(listOf(s1, al, ar), FactPicker.order(listOf(ar, al, s1), emptyMap(), now))
+
     @Test fun noFactsMeansNothing() = assertEquals(emptyList<Fact>(), FactPicker.order(emptyList(), emptyMap(), now))
 
     @Test fun factIdIsAboutAndText() = assertEquals("artist|ar", FactPicker.factId(ar))

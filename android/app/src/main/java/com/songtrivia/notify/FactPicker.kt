@@ -14,10 +14,11 @@ object FactPicker {
     fun factId(f: Fact): String = "${f.about.name.lowercase()}|${f.text}"
 
     fun order(short: List<Fact>, lastShown: Map<String, Long>, nowMs: Long): List<Fact> {
-        val fresh = short.filter { f ->
+        val sorted = short.sortedBy { it.about.ordinal } // song, album, artist; stable within each
+        val fresh = sorted.filter { f ->
             f.about == About.SONG || lastShown[factId(f)]?.let { nowMs - it >= REPEAT_WINDOW_MS } ?: true
         }
-        if (fresh.isNotEmpty() || short.isEmpty()) return fresh
-        return listOf(short.minBy { lastShown[factId(it)] ?: Long.MIN_VALUE })
+        if (fresh.isNotEmpty() || sorted.isEmpty()) return fresh
+        return listOf(sorted.minBy { lastShown[factId(it)] ?: Long.MIN_VALUE })
     }
 }
