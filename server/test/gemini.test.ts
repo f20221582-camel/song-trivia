@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { buildUserPrompt, createGeminiWriter } from "../src/gemini";
+import { AiUnavailableError, type Entity, type SongInfo } from "../src/types";
+
+const entity: Entity = { kind: "song", cacheKey: "song:r1", label: "Kandisa", sources: [
+  { id: "S1", about: "song", name: "Wikipedia", url: "https://en.wikipedia.org/wiki/Kandisa", text: "Kandisa is based on an old Aramaic hymn." }] };
+const song: SongInfo = { title: "Kandisa", artist: "Indian Ocean", album: "Kandisa" };
+const reply = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }));
+
+function writerWith(res: Response | (() => Response)) {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const writer = createGeminiWriter({ apiKey: "k", model: "gemini-x",
+    fetch: async (url, init) => { calls.push({ url, init }); return typeof res === "function" ? res() : res; } });
+  return { writer, calls };
+}
+
+describe("gemini writer", () => {
+  it("sendsModelUrlKeyHeaderAndJsonMode", async () => {
+    const { writer, calls } = writerWith(reply('{"short":[],"deep":[],"unverified":[]}'));
+    await writer.write(entity, song);
+    expect(calls[0].url).toMatch(/\/models\/gemini-x:generateContent$/);
+    expect(new Headers(calls[0].init?.headers).get("x-goog-api-key")).toBe("k");
+    const body = JSON.parse(String(calls[0].init?.body));
+    expect(body.generationConfig.responseMimeType).toBe("application/json");
+    expect(body.systemInstruction.parts[0].text).toContain("in your own words");
+  });
+  it("promptListsSourcesWithIds", () => {
+    const p = buildUserPrompt(entity, song);
+    expect(p).toContain("[S1] Wikipedia — https://en.wikipedia.org/wiki/Kandisa");
+    expect(p).toContain("Kandisa is based on an old Aramaic hymn.");
+    expect(p).toContain("Indian Ocean");
+  });
+  it("parsesFacts", async () => {
+    const { writer } = writerWith(reply('{"short":[{"text":"t","sourceId":"S1","excerpt":"e"}],"deep":[],"unverified":[]}'));
+    expect(await writer.write(entity, song)).toEqual({ short: [{ text: "t", sourceId: "S1", excerpt: "e" }], deep: [], unverified: [] });
+  });
+  it("malformedReplyIsAiUnavailable", async () => {
+    await expect(writerWith(reply("not json")).writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(writerWith(new Response(JSON.stringify({ candidates: [] }))).writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
+    await expect(writerWith(reply('{"short":[]}')).writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
+  });
+  it("rateLimitIsAiUnavailable", async () => {
+    await expect(writerWith(new Response("{}", { status: 429 })).writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
+  });
+  it("networkFailureIsAiUnavailable", async () => {
+    const writer = createGeminiWriter({ apiKey: "k", model: "m", fetch: async () => { throw new TypeError("fetch failed"); } });
+    await expect(writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
+  });
+});
