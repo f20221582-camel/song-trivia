@@ -100,4 +100,29 @@ class TrackDebouncerTest {
         d.onState(null, false, 0)
         assertTrue(d.clearDue(2_000))
     }
+
+    @Test fun changingTrackClearsTheOldCardOnce() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); assertEquals(a, d.due(5_000))
+        assertFalse(d.trackChangedAway())
+        d.onState(b, true, 6_000)
+        assertTrue(d.trackChangedAway()) // A's card must go as soon as B starts, not 5 s later
+        assertFalse(d.trackChangedAway())
+        assertEquals(b, d.due(11_000))
+    }
+
+    @Test fun returningToTheClearedTrackShowsItAgain() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); d.due(5_000)
+        d.onState(b, true, 6_000); d.trackChangedAway()
+        d.onState(a, true, 7_000) // skipped back before B was due
+        assertEquals(a, d.due(12_000))
+    }
+
+    @Test fun noCardMeansNothingToClearOnChange() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0)
+        d.onState(b, true, 1_000)
+        assertFalse(d.trackChangedAway())
+    }
 }

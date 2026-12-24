@@ -28,7 +28,10 @@ class TriviaRepository(
         } catch (e: IOException) {
             null
         }
-        if (fresh != null && fresh !is TriviaResult.Error) {
+        // A weaker answer (AI down, or nothing found while MusicBrainz is busy) never replaces good facts:
+        // keep them, and leave them stale so the next play asks again.
+        val weaker = fresh is TriviaResult.AiUnavailable || fresh is TriviaResult.NoMatch
+        if (fresh != null && fresh !is TriviaResult.Error && !(weaker && cached?.result is TriviaResult.Ready)) {
             store.save(key, fresh, now())
             return fresh
         }
@@ -43,7 +46,9 @@ class TriviaRepository(
     }
 
     companion object {
-        const val READY_FRESH_MS = 30L * 24 * 60 * 60 * 1000
-        const val NO_MATCH_FRESH_MS = 7L * 24 * 60 * 60 * 1000
+        // Short on purpose: the server keeps degraded answers for an hour (or not at all) but sends no
+        // signal saying so, and asking it again is a cheap cache read. Offline plays still use any age.
+        const val READY_FRESH_MS = 7L * 24 * 60 * 60 * 1000
+        const val NO_MATCH_FRESH_MS = 1L * 24 * 60 * 60 * 1000
     }
 }

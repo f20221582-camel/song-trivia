@@ -102,6 +102,7 @@ class MediaWatcher(
         val picked = SessionPicker.pick(snapshots)
         ListenerStatus.setNowPlaying(picked?.track)
         debouncer.onState(picked?.track, picked != null, now)
+        if (debouncer.trackChangedAway()) onPlaybackStopped()
         // A fresh check per change. Earlier checks are not cancelled: an app that sends
         // playback updates every second would otherwise push the check back forever.
         handler.postDelayed({ debouncer.due(clock())?.let(onTrackReady) }, DEBOUNCE_MS + 50)

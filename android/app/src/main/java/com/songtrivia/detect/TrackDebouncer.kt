@@ -46,6 +46,19 @@ class TrackDebouncer(
         return track
     }
 
+    /**
+     * True once when a different track has started while the last emitted track's card may be up:
+     * remove it now, so the card never names a song that is no longer playing.
+     */
+    fun trackChangedAway(): Boolean {
+        val track = pending ?: return false
+        val last = lastEmittedKey ?: return false
+        if (!cardMayBeShowing || track.key == last) return false
+        cardMayBeShowing = false
+        lastEmittedKey = null
+        return true
+    }
+
     /** True once when nothing has played for [clearAfterMs] and a card may be up: remove it. */
     fun clearDue(nowMs: Long): Boolean {
         val stopped = stoppedSinceMs ?: return false

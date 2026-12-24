@@ -41,8 +41,8 @@ All paths are relative to the repo root. Run Gradle from `android/` as
   - If that leaves nothing, show the single least recently shown fact.
   - Shown times persist in Room.
 - Phone cache lifetimes:
-  - `ready` counts as fresh for 30 days.
-  - `no_match` counts as fresh for 7 days.
+  - `ready` counts as fresh for 7 days, `no_match` for 1 day (changed after the final review: the server sends no signal when an answer is degraded, so the phone asks again soon).
+  - A weaker reply (`ai_unavailable` or `no_match`) never replaces a stored `ready`: keep it, still stale.
   - `ai_unavailable` is never fresh: ask the server again on the next play.
   - When the server can't be reached, use whatever is cached, even if stale. With nothing cached, skip silently.
 - On the song page, an `ai_unavailable` reply shows the Wikipedia sentence **in quotation marks**, credited "Wikipedia" and linked.
@@ -368,8 +368,8 @@ private val now = 100 * day
 - Produces: `class TriviaRepository(private val store: SongStore, private val api: TriviaApi?, private val now: () -> Long) { suspend fun lookup(track: TrackInfo): TriviaResult? }`. `api == null` means not configured. `null` means there is nothing to show.
 
 Rules, in order:
-1. A fresh cached `ready` (under 30 days) → `touch`, return it without calling the server.
-2. A fresh cached `no_match` (under 7 days) → return `NoMatch`.
+1. A fresh cached `ready` (under 7 days) → `touch`, return it without calling the server.
+2. A fresh cached `no_match` (under 1 day) → return `NoMatch`.
 3. If `api` is null → return the cached result if there is one, else null.
 4. Call the server:
    - `Ready`, `AiUnavailable` or `NoMatch` → `save` and return it.
@@ -390,7 +390,7 @@ Rules, in order:
 Write each with real assertions, using a counting fake: `var calls = 0; val api = TriviaApi { calls++; next() }`, where `next()` returns the value or throws the exception the test sets. Each test's comment gives its exact setup and expected values.
 
 - [ ] **Step 2: Run it.** `G testDebugUnitTest --tests '*TriviaRepositoryTest*'`. Expected: FAIL.
-- [ ] **Step 3: Implement** the rules above. Constants: `READY_FRESH_MS = 30 days`, `NO_MATCH_FRESH_MS = 7 days`.
+- [ ] **Step 3: Implement** the rules above. Constants: `READY_FRESH_MS = 7 days`, `NO_MATCH_FRESH_MS = 1 day`.
 - [ ] **Step 4: Run it.** Expected: PASS (8 tests).
 - [ ] **Step 5: Commit.** `git commit -m "Look up trivia: phone cache first, then the server"`.
 
@@ -611,12 +611,12 @@ No new code unless a check fails. A check that fails is a bug: use superpowers:s
   | 2 | Tap "Another fact" twice | The text changes in place; no new card |
   | 3 | Tap "Read more" | App opens on Kandisa's song page with sections and source labels; a label opens the source page |
   | 4 | Pause the music | Card gone within ~2 s |
-  | 5 | Skip through 3 songs quickly (< 5 s each) | No card for any skipped song |
+  | 5 | Skip through 3 songs quickly (< 5 s each) | The previous card goes as soon as the track changes; no card for any skipped song |
   | 6 | Play a podcast or YouTube video | No card |
   | 7 | Airplane mode, play Kandisa again | Card appears from the phone's cache |
   | 8 | Open History | Songs played above, newest first, open offline |
   | 9 | Turn on "Pause Song Trivia", play a song | No card; turn it off again |
-  | 10 | Force-stop the app from Settings while a card is up, tap "Another fact" | The next fact appears (rebuilt from Room) |
+  | 10 | While a card is up, kill only the app's process (`adb shell am kill com.songtrivia` after pressing Home, or Android Studio's "Terminate application"; **not** Settings → Force stop, which also removes the card), then tap "Another fact" | The next fact appears (rebuilt from Room) |
 - [ ] **Step 3: Record.** Write each check's result in the ledger, one line per check.
 
 ---

@@ -3,6 +3,7 @@ package com.songtrivia.data
 import com.songtrivia.data.db.TriviaDatabase
 import com.songtrivia.detect.TrackInfo
 import java.io.IOException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,7 +35,7 @@ class TriviaRepositoryTest {
     @After fun close() = db.close()
 
     @Test fun freshReadyComesFromThePhoneWithoutCallingTheServer() = runTest {
-        store.save(key, oldReady, now - 29 * day)
+        store.save(key, oldReady, now - 6 * day)
         assertEquals(oldReady, repo().lookup(track))
         assertEquals(0, calls)
         assertEquals(now, store.cached(key)!!.lastPlayedAt)
@@ -57,7 +58,7 @@ class TriviaRepositoryTest {
     }
 
     @Test fun freshNoMatchSkipsTheServer() = runTest {
-        store.save(key, TriviaResult.NoMatch, now - 6 * day)
+        store.save(key, TriviaResult.NoMatch, now - 12 * 60 * 60 * 1000L)
         assertEquals(TriviaResult.NoMatch, repo().lookup(track))
         assertEquals(0, calls)
         store.save(key, TriviaResult.NoMatch, now - 8 * day)
@@ -85,6 +86,38 @@ class TriviaRepositoryTest {
         assertEquals(oldReady, repo().lookup(track))
         assertEquals(oldReady, store.cached(key)!!.result)
         assertEquals(now - 40 * day, store.cached(key)!!.fetchedAt)
+    }
+
+    @Test fun staleReadyIsKeptWhenServerSaysAiUnavailable() = runTest {
+        store.save(key, oldReady, now - 40 * day)
+        next = { aiDown }
+        assertEquals(oldReady, repo().lookup(track))
+        assertEquals(oldReady, store.cached(key)!!.result)
+        assertEquals(now - 40 * day, store.cached(key)!!.fetchedAt) // still stale: next play asks again
+        assertEquals(now, store.cached(key)!!.lastPlayedAt)
+    }
+
+    @Test fun staleReadyIsKeptWhenServerSaysNoMatch() = runTest {
+        store.save(key, oldReady, now - 40 * day)
+        next = { TriviaResult.NoMatch }
+        assertEquals(oldReady, repo().lookup(track))
+        assertEquals(oldReady, store.cached(key)!!.result)
+        assertEquals(listOf(key), store.history().first().map { it.key })
+    }
+
+    @Test fun degradedNoMatchIsRetriedSoon() = runTest {
+        // The server answers no_match without caching it when MusicBrainz is down; don't block the song for a week.
+        store.save(key, TriviaResult.NoMatch, now - 2 * day)
+        next = { newReady }
+        assertEquals(newReady, repo().lookup(track))
+        assertEquals(1, calls)
+    }
+
+    @Test fun thinReadyIsRefreshedWithinAWeek() = runTest {
+        store.save(key, oldReady, now - 8 * day)
+        next = { newReady }
+        assertEquals(newReady, repo().lookup(track))
+        assertEquals(1, calls)
     }
 
     @Test fun notConfiguredUsesCacheOnly() = runTest {
