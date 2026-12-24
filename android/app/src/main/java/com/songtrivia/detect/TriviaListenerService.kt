@@ -18,6 +18,7 @@ class TriviaListenerService : NotificationListenerService() {
             context = this,
             listenerComponent = ComponentName(this, TriviaListenerService::class.java),
             onTrackReady = notifier::showNowPlaying,
+            onPlaybackStopped = notifier::clear,
         )
         watcher = newWatcher
         // Only report "connected" if session access actually works.

@@ -209,7 +209,7 @@ Response (shape; exact field names are the builder's call):
 
 - Nothing playing, or the session has no title or artist: do nothing.
 - Same song looping: no new request; keep the notification.
-- Playback paused or stopped: leave the notification. It's dismissible.
+- Playback paused or stopped, or the music app closed: remove the notification after about 2 seconds (the grace period rides out buffering). Resuming the same song shows it again after the usual 5 seconds of play. *(Owner's change, 2026-12-24; replaces "leave the notification".)*
 - Network down: use the local cache if there's a hit. Otherwise retry once when the network comes back, or skip.
 - A non-English or transliterated title (e.g. Hindi in Latin script vs Devanagari): try the title as given first. A second, looser MusicBrainz search is the builder's call.
 - Many plays from many users at once: not a v1 concern.

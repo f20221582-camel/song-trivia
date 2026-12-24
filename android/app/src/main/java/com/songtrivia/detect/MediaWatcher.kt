@@ -14,18 +14,20 @@ import android.util.Log
 
 /**
  * Watches every active media session (any music app), picks the one that's playing,
- * and calls [onTrackReady] once a track has played long enough (see [TrackDebouncer]).
+ * calls [onTrackReady] once a track has played long enough, and [onPlaybackStopped] once nothing
+ * has been playing for a moment (see [TrackDebouncer]).
  * Only works while [listenerComponent] has notification access.
  */
 class MediaWatcher(
     context: Context,
     private val listenerComponent: ComponentName,
     private val onTrackReady: (TrackInfo) -> Unit,
+    private val onPlaybackStopped: () -> Unit,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private val sessionManager = context.getSystemService(MediaSessionManager::class.java)
-    private val debouncer = TrackDebouncer(DEBOUNCE_MS)
+    private val debouncer = TrackDebouncer(DEBOUNCE_MS, CLEAR_AFTER_MS)
     private val watched = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private val playingSince = mutableMapOf<MediaSession.Token, Long>()
 
@@ -103,10 +105,12 @@ class MediaWatcher(
         // A fresh check per change. Earlier checks are not cancelled: an app that sends
         // playback updates every second would otherwise push the check back forever.
         handler.postDelayed({ debouncer.due(clock())?.let(onTrackReady) }, DEBOUNCE_MS + 50)
+        handler.postDelayed({ if (debouncer.clearDue(clock())) onPlaybackStopped() }, CLEAR_AFTER_MS + 50)
     }
 
     private companion object {
         const val TAG = "MediaWatcher"
         const val DEBOUNCE_MS = 5_000L
+        const val CLEAR_AFTER_MS = 2_000L
     }
 }

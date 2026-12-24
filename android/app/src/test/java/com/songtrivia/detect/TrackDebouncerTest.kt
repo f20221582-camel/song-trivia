@@ -1,7 +1,9 @@
 package com.songtrivia.detect
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrackDebouncerTest {
@@ -59,5 +61,43 @@ class TrackDebouncerTest {
         val d = TrackDebouncer()
         d.onState(null, true, 0)
         assertNull(d.due(10_000))
+    }
+
+    @Test fun pauseLongerThanGraceClearsOnce() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); assertEquals(a, d.due(5_000))
+        d.onState(null, false, 6_000) // paused: nothing playing
+        assertFalse(d.clearDue(7_999))
+        assertTrue(d.clearDue(8_000))
+        assertFalse(d.clearDue(9_000))
+    }
+
+    @Test fun resumingAfterClearShowsTheSameTrackAgain() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); d.due(5_000)
+        d.onState(null, false, 6_000); assertTrue(d.clearDue(8_000))
+        d.onState(a, true, 10_000)
+        assertNull(d.due(14_999))
+        assertEquals(a, d.due(15_000))
+    }
+
+    @Test fun briefBlipDoesNotClear() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); d.due(5_000)
+        d.onState(null, false, 6_000)
+        d.onState(a, true, 7_000) // buffering hiccup, back within the grace period
+        assertFalse(d.clearDue(9_000))
+    }
+
+    @Test fun playingNeverClears() {
+        val d = TrackDebouncer()
+        d.onState(a, true, 0); d.due(5_000)
+        assertFalse(d.clearDue(100_000))
+    }
+
+    @Test fun cardLeftFromBeforeARestartIsCleared() {
+        val d = TrackDebouncer() // e.g. listener reconnected while a card was up
+        d.onState(null, false, 0)
+        assertTrue(d.clearDue(2_000))
     }
 }
