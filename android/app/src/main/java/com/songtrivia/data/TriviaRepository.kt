@@ -1,0 +1,49 @@
+package com.songtrivia.data
+
+import com.songtrivia.detect.TrackInfo
+import java.io.IOException
+
+/**
+ * Finds trivia for a track: the phone's copy first, then the server (design §4, "Phone side").
+ * [api] is null when the app has no server configured. Returns null when there's nothing to show.
+ */
+class TriviaRepository(
+    private val store: SongStore,
+    private val api: TriviaApi?,
+    private val now: () -> Long,
+) {
+    suspend fun lookup(track: TrackInfo): TriviaResult? {
+        val key = track.key
+        val cached = store.cached(key)
+        val age = cached?.let { now() - it.fetchedAt }
+
+        if (cached != null && age != null) {
+            if (cached.result is TriviaResult.Ready && age < READY_FRESH_MS) return touched(key, cached.result)
+            if (cached.result is TriviaResult.NoMatch && age < NO_MATCH_FRESH_MS) return cached.result
+        }
+        if (api == null) return cached?.result?.let { touched(key, it) }
+
+        val fresh = try {
+            api.fetch(track)
+        } catch (e: IOException) {
+            null
+        }
+        if (fresh != null && fresh !is TriviaResult.Error) {
+            store.save(key, fresh, now())
+            return fresh
+        }
+        // Server unreachable or failing: fall back to whatever answer the phone already has.
+        val fallback = cached?.result?.takeIf { it is TriviaResult.Ready || it is TriviaResult.AiUnavailable }
+        return fallback?.let { touched(key, it) }
+    }
+
+    private suspend fun touched(key: String, result: TriviaResult): TriviaResult {
+        store.touch(key, now())
+        return result
+    }
+
+    companion object {
+        const val READY_FRESH_MS = 30L * 24 * 60 * 60 * 1000
+        const val NO_MATCH_FRESH_MS = 7L * 24 * 60 * 60 * 1000
+    }
+}
