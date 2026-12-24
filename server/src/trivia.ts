@@ -1,0 +1,69 @@
+import type { KvStore } from "./kv";
+import { normalizeTrack } from "./normalize";
+import { applyCRule } from "./verify";
+import { firstSentence } from "./wiki";
+import {
+  AiUnavailableError, type About, type EntityFacts, type FactWriter, type Gathered, type NormalizedTrack,
+  type SourcedFact, type TrackQuery, type TriviaResponse,
+} from "./types";
+
+const DAY = 24 * 60 * 60;
+const TRIVIA_TTL = 30 * DAY;
+const FACTS_TTL = 90 * DAY;
+const NOMATCH_TTL = 7 * DAY;
+const SHORT_TOTAL = 5;
+const ORDER: About[] = ["song", "album", "artist"];
+
+export interface TriviaDeps {
+  kv: KvStore;
+  gather: (t: NormalizedTrack) => Promise<Gathered>;
+  writer: FactWriter;
+  now: () => Date;
+}
+
+/** POST /v1/trivia: identify the song, get (cached) facts per entity, compose and cache the answer. */
+export async function handleTrivia(q: TrackQuery, d: TriviaDeps): Promise<TriviaResponse> {
+  const t = normalizeTrack(q);
+  const cached = await d.kv.get<TriviaResponse>(`trivia:${t.key}`);
+  if (cached) return cached;
+  if (await d.kv.get(`nomatch:${t.key}`)) return { status: "no_match" };
+
+  const g = await d.gather(t);
+  if (g.match === "none" || g.entities.length === 0) {
+    await d.kv.put(`nomatch:${t.key}`, true, NOMATCH_TTL);
+    return { status: "no_match" };
+  }
+
+  const facts = new Map<About, EntityFacts>();
+  try {
+    for (const e of g.entities) {
+      const key = `facts:${e.cacheKey}`;
+      let f = await d.kv.get<EntityFacts>(key);
+      if (!f) {
+        f = applyCRule(await d.writer.write(e, g.song), e);
+        await d.kv.put(key, f, FACTS_TTL);
+      }
+      facts.set(e.kind, f);
+    }
+  } catch (err) {
+    if (!(err instanceof AiUnavailableError)) throw err;
+    // No AI right now: the app shows a short, credited Wikipedia quote. Nothing final is cached.
+    const wiki = ORDER.flatMap((k) => g.entities.filter((e) => e.kind === k))
+      .flatMap((e) => e.sources).find((s) => s.name === "Wikipedia");
+    return { status: "ai_unavailable", song: g.song,
+      quote: wiki ? { text: firstSentence(wiki.text), source: { name: "Wikipedia", url: wiki.url } } : null };
+  }
+
+  const pick = (k: About) => facts.get(k);
+  const result: TriviaResponse = {
+    status: "ready",
+    song: g.song,
+    short: ORDER.flatMap((k) => pick(k)?.short ?? []).slice(0, SHORT_TOTAL),
+    deep: Object.fromEntries(ORDER.map((k) => [k, pick(k)?.deep ?? []])) as Record<About, SourcedFact[]>,
+    unverified: ORDER.flatMap((k) => pick(k)?.unverified ?? []),
+    news: [],
+    generatedAt: d.now().toISOString(),
+  };
+  await d.kv.put(`trivia:${t.key}`, result, TRIVIA_TTL);
+  return result;
+}
