@@ -2,12 +2,16 @@ package com.songtrivia.nowplaying
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.songtrivia.data.CachedSong
@@ -30,6 +35,8 @@ fun NowPlayingScreen(
     connected: Boolean,
     cached: CachedSong?,
     configured: Boolean,
+    paused: Boolean,
+    onPausedChange: (Boolean) -> Unit,
     onOpenLink: (String) -> Unit,
     onReconnect: () -> Unit,
     onOpenSetup: () -> Unit,
@@ -65,8 +72,15 @@ fun NowPlayingScreen(
         when {
             cached != null -> SongPage(songPageModel(cached), onOpenLink, showHeading = false)
             track == null -> Unit
+            paused -> Text("Song Trivia is paused.", style = MaterialTheme.typography.bodyMedium)
             !configured -> Text("Server not set up: see README", style = MaterialTheme.typography.bodyMedium)
             else -> Text("Looking up trivia…", style = MaterialTheme.typography.bodyMedium)
         }
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Pause Song Trivia", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = paused, onCheckedChange = onPausedChange)
+        }
+        TextButton(onClick = onOpenSetup) { Text("Setup") }
     }
 }
