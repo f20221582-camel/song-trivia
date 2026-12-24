@@ -115,3 +115,49 @@ on Now playing. Songs are still saved on the phone, so offline cards and "Read m
 
 Exact spacing, animation timings, shimmer style, icon choices within the core set, and how the
 header scrolls, as long as the result matches the look above and the screens are checked on the S24.
+
+## Fixes requested with the redesign
+
+The owner asked (2026-12-25) to fix the leftover issues from Plans B and C ("fix any other issues like
+these also"). Each fix gets a test that fails first.
+
+### Phone
+
+1. Turning pause off brings the card back for the song already playing.
+2. Turning pause on removes the card even while detection is disconnected; a disconnect also removes it.
+3. "Another fact" can't crash the app on a storage error, and it doesn't re-post a card for a song that
+   is no longer playing.
+4. A fact counts as shown only if the card was actually posted.
+5. When the server can't be reached (offline, wrong app key, server error) and the phone has nothing
+   saved, Now playing says "Couldn't reach the trivia server" instead of "Looking up trivia…" forever.
+6. Source links open only http and https addresses.
+7. A song and its facts are read from the phone's storage together, never half-updated.
+8. The database layout is exported (needed before Plan D changes it).
+9. The unused input of the "Another fact" rebuild is removed.
+10. Fact order: album and artist facts shown in the last 7 days are no longer dropped from a card;
+    they go to the back of the order. The first fact shown is still a fresh one where possible, but
+    "Another fact" can always cycle through all of them. (Seen on the phone: after a few songs by one
+    band, cards had a single fact and no "Another fact".)
+11. The Plan C phone-check instruction for killing the app is corrected (`pidof` doesn't work inside
+    `run-as`; use `adb shell pidof` then `run-as com.songtrivia kill <pid>`).
+
+### Server
+
+12. Only network failures count as "MusicBrainz down"; a programming error is no longer hidden as one.
+13. Request bodies over 8 KB are refused (413).
+14. When MusicBrainz and Wikipedia are both down, the reply is a 503 "sources unavailable", not a
+    generic 500.
+15. The first-sentence cut also ends at the Hindi full stop "।".
+16. Title cleaning matches whole words: "(Alive)" stays, and a title that is only "(Live)" is kept.
+17. Disambiguation pages are detected in every language (Wikipedia's own page property), not only by
+    the English phrase "may refer to:".
+18. Comedians and YouTubers are kept out: a Wikipedia page whose opening only says "duo" next to
+    "comedy", "comedian", "stand-up", "YouTuber", "vlogger" or "podcaster" is not a music act, and a
+    MusicBrainz artist found by name whose disambiguation says so is skipped.
+19. A sourced fact keeps its source only if every number in it (digits or number words like "three",
+    "two hundred") also appears in its excerpt; otherwise it becomes unverified. Facts cached under the
+    old rule are re-written: cache keys move to a new version.
+20. The fixed server is deployed only after the owner says yes.
+
+Left as designed: the remaining risk that a reworded fact says more than its excerpt in ways a number
+check can't catch (spec §3's chosen design, raised with the owner).
