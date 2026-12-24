@@ -1,6 +1,7 @@
 package com.songtrivia
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -33,6 +34,7 @@ import com.songtrivia.setup.SetupScreen
 import com.songtrivia.setup.SetupState
 import com.songtrivia.setup.shouldOpenNotificationSettings
 import com.songtrivia.ui.theme.SongTriviaTheme
+import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
     private var setupState by mutableStateOf(SetupState(false, false, false))
@@ -46,6 +48,9 @@ class MainActivity : ComponentActivity() {
                 var forceSetup by rememberSaveable { mutableStateOf(false) }
                 val track by ListenerStatus.nowPlaying.collectAsState()
                 val connected by ListenerStatus.connected.collectAsState()
+                val cached by remember(track?.key) {
+                    track?.let { graph.store.song(it.key) } ?: flowOf(null)
+                }.collectAsState(initial = null)
                 val askNotifications = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { granted ->
@@ -90,6 +95,9 @@ class MainActivity : ComponentActivity() {
                             NowPlayingScreen(
                                 track = track,
                                 connected = connected,
+                                cached = cached,
+                                configured = graph.config.isConfigured,
+                                onOpenLink = ::openLink,
                                 onReconnect = {
                                     NotificationListenerService.requestRebind(
                                         ComponentName(this@MainActivity, TriviaListenerService::class.java),
@@ -108,6 +116,16 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         refreshSetupState()
     }
+
+    private fun openLink(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: ActivityNotFoundException) {
+            // No browser on the phone: nothing sensible to do.
+        }
+    }
+
+    private val graph by lazy { (application as TriviaApp).graph }
 
     private fun refreshSetupState() {
         setupState = PermissionState.read(this)
