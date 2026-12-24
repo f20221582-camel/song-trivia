@@ -13,9 +13,10 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.songtrivia.MainActivity
 import com.songtrivia.R
-import com.songtrivia.detect.TrackInfo
+import com.songtrivia.data.Fact
+import com.songtrivia.data.SongMeta
 
-/** Posts the app's single, silent notification, replacing it in place for each new track. */
+/** Posts the app's single, silent fact card (ID 1001), replacing it in place. */
 class TriviaNotifier(private val context: Context) {
 
     fun ensureChannel() {
@@ -27,22 +28,41 @@ class TriviaNotifier(private val context: Context) {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    fun showNowPlaying(track: TrackInfo) {
-        if (!canPost()) return
-        val openApp = PendingIntent.getActivity(
-            context, 0,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    /**
+     * Shows one sourced fact for [song] (design §2). [facts] is the cycling order and [factIds] their ids,
+     * carried in the "Another fact" intent so the next card can be rebuilt even if the app was killed.
+     */
+    fun showFact(songKey: String, song: SongMeta, factIds: List<String>, facts: List<Fact>, index: Int) {
+        if (!canPost() || facts.isEmpty()) return
+        val card = cardContent(song, facts, index)
+        val openSong = PendingIntent.getActivity(
+            context, songKey.hashCode(),
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_SONG_KEY, songKey),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("${track.title} · ${track.artist}")
-            .setContentText("Now playing")
+            .setContentTitle(card.title)
+            .setContentText(card.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(card.text))
             .setSilent(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(openApp)
-            .build()
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+            .setContentIntent(openSong)
+        if (card.showAnother) {
+            val another = PendingIntent.getBroadcast(
+                context, songKey.hashCode(),
+                Intent(context, AnotherFactReceiver::class.java)
+                    .putExtra(AnotherFactReceiver.EXTRA_SONG_KEY, songKey)
+                    .putStringArrayListExtra(AnotherFactReceiver.EXTRA_FACT_IDS, ArrayList(factIds))
+                    .putExtra(AnotherFactReceiver.EXTRA_INDEX, card.nextIndex),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, context.getString(R.string.another_fact), another)
+        }
+        builder.addAction(0, context.getString(R.string.read_more), openSong)
+        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
     }
 
     /** Removes the card, e.g. when the song is paused or the music app is closed. */

@@ -17,7 +17,7 @@ class TriviaListenerService : NotificationListenerService() {
         val newWatcher = MediaWatcher(
             context = this,
             listenerComponent = ComponentName(this, TriviaListenerService::class.java),
-            onTrackReady = notifier::showNowPlaying,
+            onTrackReady = { }, // Plan C Task 8 wires the lookup here.
             onPlaybackStopped = notifier::clear,
         )
         watcher = newWatcher

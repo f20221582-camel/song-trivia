@@ -115,7 +115,9 @@ class MainActivity : ComponentActivity() {
 
     private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
 
-    private companion object {
-        const val KEY_CONTINUED = "continued"
+    companion object {
+        /** Opens the song page for this song key (from the notification). */
+        const val EXTRA_SONG_KEY = "com.songtrivia.extra.OPEN_SONG_KEY"
+        private const val KEY_CONTINUED = "continued"
     }
 }
