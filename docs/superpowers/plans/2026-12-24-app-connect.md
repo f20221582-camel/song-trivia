@@ -616,7 +616,7 @@ No new code unless a check fails. A check that fails is a bug: use superpowers:s
   | 7 | Airplane mode, play Kandisa again | Card appears from the phone's cache |
   | 8 | Open History | Songs played above, newest first, open offline |
   | 9 | Turn on "Pause Song Trivia", play a song | No card; turn it off again |
-  | 10 | While a card is up, kill only the app's process (`adb shell am kill com.songtrivia` after pressing Home, or Android Studio's "Terminate application"; **not** Settings → Force stop, which also removes the card), then tap "Another fact" | The next fact appears (rebuilt from Room) |
+  | 10 | While a card is up, kill only the app's process (`adb shell run-as com.songtrivia sh -c 'kill $(pidof com.songtrivia)'` on the debug build, or Android Studio's "Terminate application"; **not** Settings → Force stop, which also removes the card), then tap "Another fact" | The next fact appears (rebuilt from Room) |
 - [ ] **Step 3: Record.** Write each check's result in the ledger, one line per check.
 
 ---
