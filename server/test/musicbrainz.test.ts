@@ -74,4 +74,21 @@ describe("musicbrainz", () => {
     expect(await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" }))
       .toMatchObject({ id: "rStudio", releaseGroupId: "rgK" });
   });
+  it("searches with the phone's album first, then widely without it", async () => {
+    const credit = [{ name: "Queen", artist: { id: "q1", name: "Queen" } }];
+    const studio = { recordings: [{ id: "rStudio", score: 100, title: "Bohemian Rhapsody", "artist-credit": credit,
+      releases: [{ date: "1975", "release-group": { id: "rgOpera", title: "A Night at the Opera", "primary-type": "Album" } }] }] };
+    const http = fakeHttp({ [encodeURIComponent('release:"A Night at the Opera"')]: studio, "/recording?": { recordings: [] } });
+    const mb = createMusicBrainz(http);
+    expect(await mb.findRecording({ title: "Bohemian Rhapsody", artist: "Queen", album: "A Night at the Opera", key: "k" }))
+      .toMatchObject({ id: "rStudio", releaseGroupId: "rgOpera" });
+    expect(http.seen).toHaveLength(1);
+
+    const wide = fakeHttp({ [encodeURIComponent("release:")]: { recordings: [] }, "/recording?": studio });
+    expect(await createMusicBrainz(wide).findRecording({ title: "Bohemian Rhapsody", artist: "Queen", album: "Some Other Album", key: "k" }))
+      .toMatchObject({ id: "rStudio" });
+    expect(wide.seen).toHaveLength(2);
+    expect(wide.seen[1]).toContain("limit=25");
+    expect(wide.seen[1]).not.toContain(encodeURIComponent("release:"));
+  });
 });

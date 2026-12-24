@@ -16,8 +16,10 @@ export interface MbArtist { id: string; name: string; type?: string; country?: s
 export interface MbReleaseGroup { id: string; title: string; firstReleaseYear?: number; links: MbLinks }
 
 const year = (date?: string) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : undefined);
-const search = (entity: string, query: string) =>
-  `${MB}/${entity}?query=${encodeURIComponent(query)}&limit=5&fmt=json`;
+const search = (entity: string, query: string, limit = 5) =>
+  `${MB}/${entity}?query=${encodeURIComponent(query)}&limit=${limit}&fmt=json`;
+/** Popular songs have hundreds of live, karaoke and compilation recordings; look past the first few. */
+const WIDE_LIMIT = 25;
 
 function linksOf(relations: any[] | undefined): MbLinks {
   const links: MbLinks = {};
@@ -63,13 +65,20 @@ export function createMusicBrainz(http: Http) {
 
   return {
     async findRecording(t: NormalizedTrack): Promise<MbRecording | null> {
-      const res = await http.getJson(search("recording", `recording:${luceneQuote(t.title)} AND artist:${luceneQuote(t.artist)}`));
+      const base = `recording:${luceneQuote(t.title)} AND artist:${luceneQuote(t.artist)}`;
+      // The phone's album narrows hundreds of takes to the right one; search widely only if that finds nothing.
+      const queries = t.album ? [search("recording", `${base} AND release:${luceneQuote(t.album)}`, 10), search("recording", base, WIDE_LIMIT)]
+        : [search("recording", base, WIDE_LIMIT)];
       const candidates: { r: any; credit: any; rank: number }[] = [];
-      for (const r of res?.recordings ?? []) {
-        if ((r.score ?? 0) < MIN_SCORE || !sameName(r.title, t.title)) continue;
-        const credit = (r["artist-credit"] ?? []).find((c: any) => sameName(c.name, t.artist) || sameName(c.artist?.name, t.artist));
-        if (!credit) continue;
-        candidates.push({ r, credit, rank: recordingRank(r.releases ?? [], t.album) });
+      for (const url of queries) {
+        const res = await http.getJson(url);
+        for (const r of res?.recordings ?? []) {
+          if ((r.score ?? 0) < MIN_SCORE || !sameName(r.title, t.title)) continue;
+          const credit = (r["artist-credit"] ?? []).find((c: any) => sameName(c.name, t.artist) || sameName(c.artist?.name, t.artist));
+          if (!credit) continue;
+          candidates.push({ r, credit, rank: recordingRank(r.releases ?? [], t.album) });
+        }
+        if (candidates.length) break;
       }
       // Stable sort: search order breaks ties.
       const best = candidates.sort((a, b) => a.rank - b.rank)[0];
