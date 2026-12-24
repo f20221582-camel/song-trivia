@@ -20,7 +20,9 @@ Rules:
 - Never quote lyrics.
 - Never copy sentences from the sources into "text"; only "excerpt" may be copied.
 - Sources may be in Hindi or another language; still write every fact in English.
-- If you are unsure of a fact, leave it out rather than guess.`;
+- If you are unsure of a fact, leave it out rather than guess.
+- Skip what the listener already sees or would find obvious: who performed it, the album or song name, the release year,
+  or what kind of act the artist is and where they come from. If the sources hold nothing more interesting, return empty lists.`;
 
 const fact = {
   type: "OBJECT",
@@ -62,7 +64,36 @@ function clean(parsed: any): RawFacts {
 }
 
 /** The Gemini-backed fact writer. Any failure (quota, outage, unusable reply) is AiUnavailableError. */
-export function createGeminiWriter(o: { fetch: FetchFn; apiKey: string; model: string }): FactWriter {
+const DEFAULT_TIMEOUT_MS = 8_000;
+
+/** Asks each model in turn (the next one only if the last was busy, silent past [timeoutMs], or unusable). */
+export function createGeminiWriter(o: { fetch: FetchFn; apiKey: string; models: string[]; timeoutMs?: number }): FactWriter {
+  const timeoutMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+
+  async function ask(model: string, body: unknown) {
+    let res: Response;
+    try {
+      res = await o.fetch(`${API}/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": o.apiKey },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (e) {
+      throw new AiUnavailableError(`Gemini ${model} request failed: ${(e as Error).message}`);
+    }
+    if (!res.ok) throw new AiUnavailableError(`Gemini ${model} HTTP ${res.status}`);
+    try {
+      const data: any = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const parsed = JSON.parse(text);
+      if (!isFactList(parsed?.short) || !isFactList(parsed?.deep) || !isFactList(parsed?.unverified)) throw new Error("missing lists");
+      return clean(parsed);
+    } catch (e) {
+      throw new AiUnavailableError(`Gemini ${model} reply unusable: ${(e as Error).message}`);
+    }
+  }
+
   return {
     async write(entity, song) {
       const body = {
@@ -70,26 +101,15 @@ export function createGeminiWriter(o: { fetch: FetchFn; apiKey: string; model: s
         contents: [{ role: "user", parts: [{ text: buildUserPrompt(entity, song) }] }],
         generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0.4 },
       };
-      let res: Response;
-      try {
-        res = await o.fetch(`${API}/${encodeURIComponent(o.model)}:generateContent`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": o.apiKey },
-          body: JSON.stringify(body),
-        });
-      } catch (e) {
-        throw new AiUnavailableError(`Gemini request failed: ${(e as Error).message}`);
+      const failures: string[] = [];
+      for (const model of o.models) {
+        try {
+          return await ask(model, body);
+        } catch (e) {
+          failures.push((e as Error).message);
+        }
       }
-      if (!res.ok) throw new AiUnavailableError(`Gemini HTTP ${res.status}`);
-      try {
-        const data: any = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        const parsed = JSON.parse(text);
-        if (!isFactList(parsed?.short) || !isFactList(parsed?.deep) || !isFactList(parsed?.unverified)) throw new Error("missing lists");
-        return clean(parsed);
-      } catch (e) {
-        throw new AiUnavailableError(`Gemini reply unusable: ${(e as Error).message}`);
-      }
+      throw new AiUnavailableError(failures.join("; ") || "no Gemini model configured");
     },
   };
 }

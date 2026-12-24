@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { artistCandidates, normalizeTrack } from "../src/normalize";
+import { mentionsName, sameName } from "../src/normalize";
 
 describe("normalizeTrack", () => {
   const n = (title: string, artist: string, album?: string) => normalizeTrack({ title, artist, album });
@@ -25,5 +26,15 @@ describe("normalizeTrack", () => {
   it("tries the full artist first, then the first of a comma list", () => {
     expect(artistCandidates("Indian Ocean, Rahul Ram")).toEqual(["Indian Ocean, Rahul Ram", "Indian Ocean"]);
     expect(artistCandidates("Indian Ocean")).toEqual(["Indian Ocean"]);
+  });
+  it("sameNameIgnoresCaseSpacesAndPunctuation", () => {
+    expect(sameName("A.R. Rahman", "A. R. Rahman")).toBe(true);
+    expect(sameName(" indian ocean ", "Indian Ocean")).toBe(true);
+    expect(sameName("Indian Ocean", "Indian Ocean (band)")).toBe(false);
+    expect(sameName("", "")).toBe(false);
+  });
+  it("mentionsNameFindsTheNameInsideText", () => {
+    expect(mentionsName("Composed by A. R. Rahman for the film.", "A.R. Rahman")).toBe(true);
+    expect(mentionsName("A Delhi band.", "Indian Ocean")).toBe(false);
   });
 });

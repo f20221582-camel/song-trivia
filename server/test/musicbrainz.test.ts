@@ -61,4 +61,17 @@ describe("musicbrainz", () => {
     expect((await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" }))?.releaseGroupId).toBe("rg1");
     expect((await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", album: "Best Of", key: "k" }))?.releaseGroupId).toBe("rgC");
   });
+  it("prefers the recording that is on the phone's album, then one on an original album, over a live compilation take", async () => {
+    const credit = [{ name: "Indian Ocean", artist: { id: "a1", name: "Indian Ocean" } }];
+    const res = { recordings: [
+      { id: "rLive", score: 100, title: "Kandisa", "artist-credit": credit,
+        releases: [{ date: "2012", "release-group": { id: "rgMtv", title: "The Very Best Of MTV Unplugged", "primary-type": "Album", "secondary-types": ["Compilation", "Live"] } }] },
+      { id: "rStudio", score: 100, title: "Kandisa", "artist-credit": credit,
+        releases: [{ date: "2000", "release-group": { id: "rgK", title: "Kandisa", "primary-type": "Album" } }] }] };
+    const mb = createMusicBrainz(fakeHttp({ "/recording?": res }));
+    expect(await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", album: "Kandisa", key: "k" }))
+      .toMatchObject({ id: "rStudio", releaseGroupId: "rgK" });
+    expect(await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" }))
+      .toMatchObject({ id: "rStudio", releaseGroupId: "rgK" });
+  });
 });

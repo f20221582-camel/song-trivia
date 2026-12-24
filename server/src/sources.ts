@@ -1,6 +1,6 @@
 import { HttpError } from "./http";
 import type { MbArtist, MbLinks, MbReleaseGroup, MusicBrainz } from "./musicbrainz";
-import { artistCandidates } from "./normalize";
+import { artistCandidates, mentionsName, sameName } from "./normalize";
 import type { About, Entity, Gathered, NormalizedTrack, SongInfo, Source } from "./types";
 import type { Wiki } from "./wiki";
 
@@ -10,7 +10,6 @@ const ARTIST_SUFFIX = /\s*\((band|musician|singer|group|composer)\)$/i;
 const MUSIC_WORDS = /\b(band|singer|musician|composer|rapper|songwriter|record producer|music group|duo|vocalist|lyricist|playback)\b/i;
 
 type Draft = Omit<Source, "id">;
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 function region(code?: string): string | undefined {
   if (!code) return undefined;
@@ -68,20 +67,26 @@ export function createGatherer(mb: MusicBrainz, wiki: Wiki) {
       { about: "artist", name: "MusicBrainz", url: `${MB_SITE}/artist/${a.id}`, text }, a.links);
   }
 
-  /** A Wikipedia page about the artist, found by search. Only pages that describe a music act count. */
+  /** A Wikipedia page about the artist, found by search. Only pages that describe a music act count;
+   *  titles like "X (band)" are tried before a plain "X", which is often a place or a thing. */
   async function wikipediaArtist(name: string): Promise<Entity | null> {
-    const title = (await wiki.searchTitles(name)).find((x) => same(x.replace(ARTIST_SUFFIX, ""), name));
-    const page = title ? await wiki.extract("en", title) : null;
-    if (!page || !MUSIC_WORDS.test(page.text.slice(0, 600))) return null;
-    return entity("artist", `artist:wp:${page.title.toLowerCase()}`, page.title,
-      [{ about: "artist", name: "Wikipedia", url: page.url, text: page.text }]);
+    const titles = (await wiki.searchTitles(name)).filter((x) => sameName(x.replace(ARTIST_SUFFIX, ""), name));
+    const ordered = [...titles.filter((x) => ARTIST_SUFFIX.test(x)), ...titles.filter((x) => !ARTIST_SUFFIX.test(x))];
+    for (const title of ordered.slice(0, 2)) {
+      const page = await wiki.extract("en", title);
+      if (page && MUSIC_WORDS.test(page.text.slice(0, 600))) {
+        return entity("artist", `artist:wp:${page.title.toLowerCase()}`, page.title,
+          [{ about: "artist", name: "Wikipedia", url: page.url, text: page.text }]);
+      }
+    }
+    return null;
   }
 
   async function wikipediaSong(t: NormalizedTrack, artist: string): Promise<Entity | null> {
     const title = (await wiki.searchTitles(`"${t.title}" ${artist}`))
-      .find((x) => same(x.replace(/\s*\([^)]*\)$/, ""), t.title));
+      .find((x) => sameName(x.replace(/\s*\([^)]*\)$/, ""), t.title));
     const page = title ? await wiki.extract("en", title) : null;
-    if (!page || !page.text.toLowerCase().includes(artist.toLowerCase())) return null;
+    if (!page || !mentionsName(page.text, artist)) return null;
     return entity("song", `song:wp:${page.title.toLowerCase()}`, page.title,
       [{ about: "song", name: "Wikipedia", url: page.url, text: page.text }]);
   }

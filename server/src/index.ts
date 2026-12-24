@@ -67,6 +67,12 @@ export function createApp(build: (env: Env) => TriviaDeps) {
   };
 }
 
+/** GEMINI_MODEL is a comma-separated list, tried in order. */
+export function geminiModels(setting: string | undefined): string[] {
+  const list = (setting ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+  return list.length ? list : ["gemini-flash-lite-latest", "gemini-flash-latest"];
+}
+
 function realDeps(env: Env): TriviaDeps {
   const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   const http = createHttp({ fetch: (u, i) => fetch(u, i), userAgent: `SongTrivia/0.1 ( ${env.MB_CONTACT} )`, sleep });
@@ -74,7 +80,7 @@ function realDeps(env: Env): TriviaDeps {
   return {
     kv: kvFromNamespace(env.TRIVIA_KV),
     gather: createGatherer(mb, createWiki(http)),
-    writer: createGeminiWriter({ fetch: (u, i) => fetch(u, i), apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL || "gemini-flash-latest" }),
+    writer: createGeminiWriter({ fetch: (u, i) => fetch(u, i), apiKey: env.GEMINI_API_KEY, models: geminiModels(env.GEMINI_MODEL) }),
     now: () => new Date(),
   };
 }

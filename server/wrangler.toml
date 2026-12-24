@@ -3,8 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2026-12-24"
 
 [vars]
-GEMINI_MODEL = "gemini-flash-latest"
+GEMINI_MODEL = "gemini-flash-lite-latest,gemini-flash-latest"
 
 [[kv_namespaces]]
 binding = "TRIVIA_KV"
-id = "REPLACE_IN_TASK_10"
+id = "ee791edda3ea4acb84a4982dc27d310c"

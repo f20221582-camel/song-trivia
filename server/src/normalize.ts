@@ -31,3 +31,18 @@ export function normalizeTrack(q: TrackQuery): NormalizedTrack {
   const album = q.album?.trim() || undefined;
   return { title, artist, album, key: `${artist.toLowerCase()}|${title.toLowerCase()}` };
 }
+
+/** Lowercase, NFC, with everything but letters, marks and digits removed: "A. R. Rahman" → "arrahman". */
+const compact = (s: string) => s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, "");
+
+/** True when two names differ only in case, spacing or punctuation. */
+export function sameName(a: string | undefined, b: string): boolean {
+  const x = compact(a ?? "");
+  return x !== "" && x === compact(b);
+}
+
+/** True when [text] mentions [name], ignoring case, spacing and punctuation. */
+export function mentionsName(text: string, name: string): boolean {
+  const n = compact(name);
+  return n !== "" && compact(text).includes(n);
+}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, type Env } from "../src/index";
+import { createApp, geminiModels, type Env } from "../src/index";
 import { memoryKv } from "../src/kv";
 import type { TriviaDeps } from "../src/trivia";
 
@@ -51,5 +51,9 @@ describe("worker", () => {
     const res = await app({ gather: async () => { throw new Error("boom"); } }).fetch(post(ok), env);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ status: "error", message: "internal" });
+  });
+  it("geminiModelsReadsACommaListAndHasADefault", () => {
+    expect(geminiModels("a, b ,")).toEqual(["a", "b"]);
+    expect(geminiModels("")).toEqual(["gemini-flash-lite-latest", "gemini-flash-latest"]);
   });
 });

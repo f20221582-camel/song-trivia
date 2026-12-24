@@ -92,4 +92,21 @@ describe("gatherSources", () => {
     expect((await createGatherer(fakeMb({ findRecording: down }), fakeWiki())(track())).degraded).toBe(true);
     expect((await createGatherer(fakeMb(), fakeWiki())(track())).entities.some((e) => e.degraded)).toBe(false);
   });
+  it("skipsANonMusicPageWithTheSameNameAndUsesTheBandPage", async () => {
+    const extracted: string[] = [];
+    const wiki = fakeWiki({
+      searchTitles: async (q) => (q === "Indian Ocean" ? ["Indian Ocean", "Indian Ocean (band)", "Indian Ocean Dipole"] : []),
+      extract: async (lang, title) => { extracted.push(title); return { lang, title, url: `https://${lang}.wikipedia.org/wiki/${title}`,
+        text: title === "Indian Ocean" ? "The Indian Ocean is the third-largest ocean." : `${title} is an Indian rock band from Delhi.` }; } });
+    const g = await createGatherer(fakeMb({ findRecording: async () => { throw new HttpError(503, "https://musicbrainz.org/x"); } }), wiki)(track());
+    expect(g.entities.map((e) => e.label)).toEqual(["Indian Ocean (band)"]);
+    expect(extracted).toEqual(["Indian Ocean (band)"]);
+  });
+  it("matchesAnArtistWrittenWithDifferentSpacing", async () => {
+    const wiki = fakeWiki({ searchTitles: async (q) => (q === "A.R. Rahman" ? ["A. R. Rahman"] : []),
+      extract: async (lang, title) => ({ lang, title, url: `https://${lang}.wikipedia.org/wiki/${title}`, text: `${title} is an Indian composer.` }) });
+    const t = normalizeTrack({ title: "Kun Faya Kun", artist: "A.R. Rahman, Javed Ali" });
+    const g = await createGatherer(fakeMb({ findRecording: async () => { throw new HttpError(503, "https://musicbrainz.org/x"); } }), wiki)(t);
+    expect(g.entities.map((e) => e.label)).toEqual(["A. R. Rahman"]);
+  });
 });

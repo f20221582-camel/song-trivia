@@ -32,4 +32,9 @@ describe("http", () => {
     await s.getJson("a"); t += 300; await s.getJson("b");
     expect(slept).toEqual([700]);
   });
+  it("a request that never answers throws HttpError after timeoutMs", async () => {
+    const http = createHttp({ userAgent: "u", sleep: async () => {}, timeoutMs: 20,
+      fetch: (_u, init) => new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason))) });
+    await expect(http.getJson("https://x")).rejects.toBeInstanceOf(HttpError);
+  });
 });
