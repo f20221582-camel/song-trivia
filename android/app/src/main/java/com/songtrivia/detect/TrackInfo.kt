@@ -18,9 +18,11 @@ data class TrackInfo(
             album: String?,
             durationMs: Long?,
             sourcePackage: String,
+            albumArtist: String? = null,
         ): TrackInfo? {
             val t = title?.trim().orEmpty()
-            val a = artist?.trim().orEmpty()
+            // Some players fill only the album artist.
+            val a = artist?.trim()?.takeIf { it.isNotEmpty() } ?: albumArtist?.trim().orEmpty()
             if (t.isEmpty() || a.isEmpty()) return null
             return TrackInfo(
                 title = t,

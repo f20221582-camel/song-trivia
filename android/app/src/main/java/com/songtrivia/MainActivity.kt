@@ -20,7 +20,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.edit
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.songtrivia.detect.ListenerStatus
@@ -29,6 +31,7 @@ import com.songtrivia.nowplaying.NowPlayingScreen
 import com.songtrivia.setup.PermissionState
 import com.songtrivia.setup.SetupScreen
 import com.songtrivia.setup.SetupState
+import com.songtrivia.setup.shouldOpenNotificationSettings
 import com.songtrivia.ui.theme.SongTriviaTheme
 
 class MainActivity : ComponentActivity() {
@@ -39,15 +42,25 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SongTriviaTheme {
-                var continued by rememberSaveable { mutableStateOf(false) }
+                var continued by remember { mutableStateOf(prefs.getBoolean(KEY_CONTINUED, false)) }
                 var forceSetup by rememberSaveable { mutableStateOf(false) }
                 val track by ListenerStatus.nowPlaying.collectAsState()
                 val connected by ListenerStatus.connected.collectAsState()
                 val askNotifications = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
-                ) { refreshSetupState() }
+                ) { granted ->
+                    refreshSetupState()
+                    val rationale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                    if (shouldOpenNotificationSettings(granted, rationale)) {
+                        startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+                        )
+                    }
+                }
 
-                val showSetup = !setupState.canContinue || forceSetup || (!continued && !setupState.allDone)
+                val showSetup = setupState.shouldShowSetup(continued, forceSetup)
                 Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
                     Box(Modifier.padding(inner)) {
                         if (showSetup) {
@@ -69,6 +82,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onContinue = {
                                     continued = true
+                                    prefs.edit { putBoolean(KEY_CONTINUED, true) }
                                     forceSetup = false
                                 },
                             )
@@ -97,5 +111,11 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshSetupState() {
         setupState = PermissionState.read(this)
+    }
+
+    private val prefs by lazy { getSharedPreferences("setup", MODE_PRIVATE) }
+
+    private companion object {
+        const val KEY_CONTINUED = "continued"
     }
 }

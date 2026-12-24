@@ -33,14 +33,16 @@ class MediaWatcher(
         sync(controllers.orEmpty())
     }
 
-    fun start() {
+    /** Starts watching. Returns false if the system refused access to media sessions. */
+    fun start(): Boolean =
         try {
             sessionManager.addOnActiveSessionsChangedListener(sessionsListener, listenerComponent, handler)
             sync(sessionManager.getActiveSessions(listenerComponent))
+            true
         } catch (e: SecurityException) {
             Log.w(TAG, "No notification access; can't watch media sessions", e)
+            false
         }
-    }
 
     fun stop() {
         sessionManager.removeOnActiveSessionsChangedListener(sessionsListener)
@@ -88,6 +90,7 @@ class MediaWatcher(
                         album = m.getString(MediaMetadata.METADATA_KEY_ALBUM),
                         durationMs = m.getLong(MediaMetadata.METADATA_KEY_DURATION),
                         sourcePackage = controller.packageName,
+                        albumArtist = m.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST),
                     )
                 },
                 isPlaying = playing,

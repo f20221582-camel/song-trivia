@@ -12,14 +12,16 @@ class TriviaListenerService : NotificationListenerService() {
     private var watcher: MediaWatcher? = null
 
     override fun onListenerConnected() {
-        ListenerStatus.setConnected(true)
         val notifier = TriviaNotifier(this).also { it.ensureChannel() }
         watcher?.stop()
-        watcher = MediaWatcher(
+        val newWatcher = MediaWatcher(
             context = this,
             listenerComponent = ComponentName(this, TriviaListenerService::class.java),
             onTrackReady = notifier::showNowPlaying,
-        ).also { it.start() }
+        )
+        watcher = newWatcher
+        // Only report "connected" if session access actually works.
+        ListenerStatus.setConnected(newWatcher.start())
     }
 
     override fun onListenerDisconnected() {
