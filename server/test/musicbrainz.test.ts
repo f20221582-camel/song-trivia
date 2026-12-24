@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { createMusicBrainz, luceneQuote } from "../src/musicbrainz";
+
+const fakeHttp = (routes: Record<string, unknown>) => {
+  const seen: string[] = [];
+  return { seen, getJson: async (url: string) => {
+    seen.push(url);
+    const hit = Object.keys(routes).find((k) => url.includes(k));
+    return hit ? routes[hit] : null;
+  } };
+};
+const recSearch = { recordings: [{ id: "r1", score: 100, title: "Kandisa",
+  "artist-credit": [{ name: "Indian Ocean", artist: { id: "a1", name: "Indian Ocean" } }],
+  releases: [{ "release-group": { id: "rg1", "primary-type": "Album" } }] }] };
+
+describe("musicbrainz", () => {
+  it("escapesQuotesInLuceneQuery", () => {
+    expect(luceneQuote('Say "Hello" \\ now')).toBe('"Say \\"Hello\\" \\\\ now"');
+  });
+  it("finds a confident recording match", async () => {
+    const mb = createMusicBrainz(fakeHttp({ "/recording?": recSearch }));
+    expect(await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" }))
+      .toEqual({ id: "r1", title: "Kandisa", artistId: "a1", artistName: "Indian Ocean", releaseGroupId: "rg1" });
+  });
+  it("rejects a recording by a different artist or a low score", async () => {
+    const wrongArtist = structuredClone(recSearch); wrongArtist.recordings[0]["artist-credit"][0].name = "Someone";
+    wrongArtist.recordings[0]["artist-credit"][0].artist.name = "Someone";
+    expect(await createMusicBrainz(fakeHttp({ "/recording?": wrongArtist })).findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" })).toBeNull();
+    const low = structuredClone(recSearch); low.recordings[0].score = 60;
+    expect(await createMusicBrainz(fakeHttp({ "/recording?": low })).findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" })).toBeNull();
+  });
+  it("reads wikidata and wikipedia links and years", async () => {
+    const mb = createMusicBrainz(fakeHttp({ "/artist/a1": { id: "a1", name: "Indian Ocean", type: "Group", country: "IN",
+      "life-span": { begin: "1990" }, relations: [{ type: "wikidata", url: { resource: "https://www.wikidata.org/wiki/Q1667433" } }] } }));
+    expect(await mb.artist("a1")).toEqual({ id: "a1", name: "Indian Ocean", type: "Group", country: "IN", beginYear: 1990,
+      links: { wikidataId: "Q1667433" } });
+  });
+  it("finds an artist by alias", async () => {
+    const mb = createMusicBrainz(fakeHttp({ "/artist?": { artists: [{ id: "a1", score: 95, name: "Indian Ocean (band)", aliases: [{ name: "Indian Ocean" }] }] },
+      "/artist/a1": { id: "a1", name: "Indian Ocean", relations: [] } }));
+    expect((await mb.findArtist("indian ocean"))?.id).toBe("a1");
+  });
+  it("finds a release group by exact title", async () => {
+    const mb = createMusicBrainz(fakeHttp({ "/release-group?": { "release-groups": [{ id: "rg1", score: 100, title: "Kandisa" }] },
+      "/release-group/rg1": { id: "rg1", title: "Kandisa", "first-release-date": "2000-05-01", relations: [] } }));
+    expect(await mb.findReleaseGroup("Kandisa", "Indian Ocean")).toEqual({ id: "rg1", title: "Kandisa", firstReleaseYear: 2000, links: {} });
+  });
+  it("follows the recording's work to its links", async () => {
+    const mb = createMusicBrainz(fakeHttp({
+      "/recording/r1": { id: "r1", relations: [{ type: "performance", work: { id: "w1" } }] },
+      "/work/w1": { id: "w1", relations: [{ type: "wikipedia", url: { resource: "https://en.wikipedia.org/wiki/Kandisa" } }] } }));
+    expect(await mb.workLinks("r1")).toEqual({ wikipediaUrl: "https://en.wikipedia.org/wiki/Kandisa" });
+  });
+});
