@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { memoryKv } from "../src/kv";
 import { handleTrivia, type TriviaDeps } from "../src/trivia";
 import { AiUnavailableError, type About, type Entity, type FactWriter, type Gathered } from "../src/types";
@@ -22,6 +22,8 @@ function deps(gather: (key: string) => Gathered, writer: FactWriter = fakeWriter
 }
 const q = { title: "Kandisa", artist: "Indian Ocean" };
 const all3 = () => found(ent("song", "song:r1"), ent("album", "album:rg1"), ent("artist", "artist:a1"));
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("handleTrivia", () => {
   it("composesShortInSongAlbumArtistOrderCappedAtFive", async () => {
@@ -70,5 +72,30 @@ describe("handleTrivia", () => {
     if (r.status !== "ready") throw new Error(r.status);
     expect(r.short).toEqual([]);
     expect(r.unverified).toEqual([{ text: "made up", about: "song" }]);
+  });
+  it("degradedNoMatchIsNotCached", async () => {
+    const { d, kv } = deps(() => ({ match: "none", degraded: true, song: { title: "y", artist: "x" }, entities: [] }));
+    expect(await handleTrivia({ title: "y", artist: "x" }, d)).toEqual({ status: "no_match" });
+    expect(kv.puts).toEqual([]);
+  });
+  it("degradedResultsAreCachedForOneHourOnly", async () => {
+    const degradedArtist = { ...ent("artist", "artist:a1"), degraded: true };
+    const { d, kv } = deps(() => found(ent("song", "song:r1"), degradedArtist));
+    await handleTrivia(q, d);
+    expect(kv.puts).toContainEqual({ key: "facts:artist:a1", ttl: 3600 });
+    expect(kv.puts).toContainEqual({ key: "facts:song:r1", ttl: 7776000 });
+    expect(kv.puts).toContainEqual({ key: "trivia:indian ocean|kandisa", ttl: 3600 });
+  });
+  it("writesEntitiesConcurrently", async () => {
+    let started = 0; let release!: () => void; const allStarted = new Promise<void>((r) => { release = r; });
+    const writer: FactWriter = { write: async () => { if (++started === 3) release(); await allStarted; return { short: [], deep: [], unverified: [] }; } };
+    const r = await handleTrivia(q, deps(all3, writer).d);
+    expect(r.status).toBe("ready");
+  }, 2000);
+  it("logsWhyTheAiWasUnavailable", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const failing: FactWriter = { write: async () => { throw new AiUnavailableError("Gemini HTTP 400"); } };
+    await handleTrivia(q, deps(all3, failing).d);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Gemini HTTP 400"));
   });
 });

@@ -46,6 +46,20 @@ export function buildUserPrompt(entity: Entity, song: SongInfo): string {
 }
 
 const isFactList = (x: unknown) => Array.isArray(x);
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
+
+/** Keeps only well-formed items: a reply with odd items still yields the good ones instead of crashing later. */
+function clean(parsed: any): RawFacts {
+  const facts = (list: unknown[]) => list.filter((i): i is Record<string, string> =>
+    isObj(i) && typeof i.text === "string" && typeof i.sourceId === "string" && typeof i.excerpt === "string")
+    .map((i) => ({ text: i.text, sourceId: i.sourceId, excerpt: i.excerpt }));
+  return {
+    short: facts(parsed.short),
+    deep: facts(parsed.deep),
+    unverified: (parsed.unverified as unknown[]).filter((i): i is { text: string } => isObj(i) && typeof i.text === "string")
+      .map((i) => ({ text: i.text })),
+  };
+}
 
 /** The Gemini-backed fact writer. Any failure (quota, outage, unusable reply) is AiUnavailableError. */
 export function createGeminiWriter(o: { fetch: FetchFn; apiKey: string; model: string }): FactWriter {
@@ -72,7 +86,7 @@ export function createGeminiWriter(o: { fetch: FetchFn; apiKey: string; model: s
         const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         const parsed = JSON.parse(text);
         if (!isFactList(parsed?.short) || !isFactList(parsed?.deep) || !isFactList(parsed?.unverified)) throw new Error("missing lists");
-        return parsed as RawFacts;
+        return clean(parsed);
       } catch (e) {
         throw new AiUnavailableError(`Gemini reply unusable: ${(e as Error).message}`);
       }

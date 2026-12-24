@@ -46,4 +46,8 @@ describe("gemini writer", () => {
     const writer = createGeminiWriter({ apiKey: "k", model: "m", fetch: async () => { throw new TypeError("fetch failed"); } });
     await expect(writer.write(entity, song)).rejects.toBeInstanceOf(AiUnavailableError);
   });
+  it("junkItemsAreDroppedInsteadOfCrashing", async () => {
+    const { writer } = writerWith(reply('{"short":[null,{"text":5},{"text":"ok","sourceId":"S1","excerpt":"e"}],"deep":[7],"unverified":[null,{"text":"u"}]}'));
+    expect(await writer.write(entity, song)).toEqual({ short: [{ text: "ok", sourceId: "S1", excerpt: "e" }], deep: [], unverified: [{ text: "u" }] });
+  });
 });

@@ -3,14 +3,16 @@ import { normalizeTrack } from "./normalize";
 import { applyCRule } from "./verify";
 import { firstSentence } from "./wiki";
 import {
-  AiUnavailableError, type About, type EntityFacts, type FactWriter, type Gathered, type NormalizedTrack,
+  AiUnavailableError, type About, type Entity, type EntityFacts, type FactWriter, type Gathered, type NormalizedTrack,
   type SourcedFact, type TrackQuery, type TriviaResponse,
 } from "./types";
 
-const DAY = 24 * 60 * 60;
+const HOUR = 60 * 60;
+const DAY = 24 * HOUR;
 const TRIVIA_TTL = 30 * DAY;
 const FACTS_TTL = 90 * DAY;
 const NOMATCH_TTL = 7 * DAY;
+const DEGRADED_TTL = HOUR; // a source was down: try again soon instead of keeping a thin answer
 const SHORT_TOTAL = 5;
 const ORDER: About[] = ["song", "album", "artist"];
 
@@ -30,23 +32,26 @@ export async function handleTrivia(q: TrackQuery, d: TriviaDeps): Promise<Trivia
 
   const g = await d.gather(t);
   if (g.match === "none" || g.entities.length === 0) {
-    await d.kv.put(`nomatch:${t.key}`, true, NOMATCH_TTL);
+    if (!g.degraded) await d.kv.put(`nomatch:${t.key}`, true, NOMATCH_TTL);
     return { status: "no_match" };
   }
 
-  const facts = new Map<About, EntityFacts>();
-  try {
-    for (const e of g.entities) {
-      const key = `facts:${e.cacheKey}`;
-      let f = await d.kv.get<EntityFacts>(key);
-      if (!f) {
-        f = applyCRule(await d.writer.write(e, g.song), e);
-        await d.kv.put(key, f, FACTS_TTL);
-      }
-      facts.set(e.kind, f);
+  const factsFor = async (e: Entity): Promise<[About, EntityFacts]> => {
+    const key = `facts:${e.cacheKey}`;
+    let f = await d.kv.get<EntityFacts>(key);
+    if (!f) {
+      f = applyCRule(await d.writer.write(e, g.song), e);
+      await d.kv.put(key, f, e.degraded || g.degraded ? DEGRADED_TTL : FACTS_TTL);
     }
+    return [e.kind, f];
+  };
+
+  let facts: Map<About, EntityFacts>;
+  try {
+    facts = new Map(await Promise.all(g.entities.map(factsFor))); // in parallel: up to 3 Gemini calls
   } catch (err) {
     if (!(err instanceof AiUnavailableError)) throw err;
+    console.warn(`AI unavailable: ${err.message}`);
     // No AI right now: the app shows a short, credited Wikipedia quote. Nothing final is cached.
     const wiki = ORDER.flatMap((k) => g.entities.filter((e) => e.kind === k))
       .flatMap((e) => e.sources).find((s) => s.name === "Wikipedia");
@@ -64,6 +69,7 @@ export async function handleTrivia(q: TrackQuery, d: TriviaDeps): Promise<Trivia
     news: [],
     generatedAt: d.now().toISOString(),
   };
-  await d.kv.put(`trivia:${t.key}`, result, TRIVIA_TTL);
+  const degraded = g.degraded || g.entities.some((e) => e.degraded);
+  await d.kv.put(`trivia:${t.key}`, result, degraded ? DEGRADED_TTL : TRIVIA_TTL);
   return result;
 }

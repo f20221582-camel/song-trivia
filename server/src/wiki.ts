@@ -14,7 +14,10 @@ const pageUrl = (lang: string, title: string) =>
 export function createWiki(http: Http) {
   return {
     async pageForWikidata(qid: string): Promise<{ lang: string; title: string } | null> {
-      const data = await http.getJson(`https://www.wikidata.org/wiki/Special:EntityData/${encodeURIComponent(qid)}.json`);
+      // Only the sitelinks we can use: the full entity can be megabytes (CPU limit on the free tier).
+      const sites = encodeURIComponent(WIKI_LANGS.map((l) => `${l}wiki`).join("|"));
+      const data = await http.getJson(
+        `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(qid)}&props=sitelinks&sitefilter=${sites}&format=json`);
       const sitelinks = data?.entities?.[qid]?.sitelinks ?? {};
       for (const lang of WIKI_LANGS) {
         const title = sitelinks[`${lang}wiki`]?.title;

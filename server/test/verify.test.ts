@@ -40,4 +40,10 @@ describe("applyCRule", () => {
     const r = applyCRule({ short: [fact("Claim", "S1", "an old Aramaic hym")], deep: [], unverified: [] }, entity);
     expect(r.short).toEqual([]);
   });
+  it("treats Devanagari words as whole words", () => {
+    const hindi: Entity = { kind: "song", cacheKey: "song:r1", label: "x", sources: [{ id: "S1", about: "song", name: "Wikipedia",
+      url: "https://hi.wikipedia.org/wiki/x", text: "यह गीत एक पुराने अरामी भजन पर आधारित है।" }] };
+    expect(applyCRule({ short: [fact("Based on a hymn", "S1", "एक पुराने अरामी भजन पर")], deep: [], unverified: [] }, hindi).short).toHaveLength(1);
+    expect(applyCRule({ short: [fact("Claim", "S1", "आधारित है")], deep: [], unverified: [] }, hindi).short).toEqual([]);
+  });
 });

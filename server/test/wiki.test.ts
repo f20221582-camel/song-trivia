@@ -8,7 +8,7 @@ const fakeHttp = (routes: Record<string, unknown>) => ({
   },
 });
 const entity = (qid: string, sitelinks: Record<string, { title: string }>) =>
-  ({ [`EntityData/${qid}.json`]: { entities: { [qid]: { sitelinks } } } });
+  ({ [`wbgetentities&ids=${qid}&props=sitelinks`]: { entities: { [qid]: { sitelinks } } } });
 
 describe("wiki", () => {
   it("picksEnglishThenIndianLanguage", async () => {

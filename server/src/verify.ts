@@ -6,9 +6,10 @@ const DEEP_MAX = 6;
 const UNVERIFIED_MAX = 3;
 const MIN_EXCERPT_WORDS = 4;
 
-/** Lowercase; every run of non-letters/digits becomes one space. */
+/** NFC, lowercase; every run of characters that aren't letters, combining marks or digits becomes one space.
+ * Marks (\p{M}) matter: Devanagari vowel signs are marks, and splitting on them would chop one word into several. */
 export function normalizeForMatch(s: string): string {
-  return s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return s.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 }
 
 /**

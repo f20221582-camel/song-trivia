@@ -51,4 +51,14 @@ describe("musicbrainz", () => {
       "/work/w1": { id: "w1", relations: [{ type: "wikipedia", url: { resource: "https://en.wikipedia.org/wiki/Kandisa" } }] } }));
     expect(await mb.workLinks("r1")).toEqual({ wikipediaUrl: "https://en.wikipedia.org/wiki/Kandisa" });
   });
+  it("prefers the original album over a compilation, and the album the phone reports", async () => {
+    const withComp = structuredClone(recSearch) as any;
+    withComp.recordings[0].releases = [
+      { date: "2005", "release-group": { id: "rgC", title: "Best Of", "primary-type": "Album", "secondary-types": ["Compilation"] } },
+      { date: "2001", "release-group": { id: "rgLater", title: "Kandisa", "primary-type": "Album" } },
+      { date: "2000", "release-group": { id: "rg1", title: "Kandisa", "primary-type": "Album" } }];
+    const mb = createMusicBrainz(fakeHttp({ "/recording?": withComp }));
+    expect((await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", key: "k" }))?.releaseGroupId).toBe("rg1");
+    expect((await mb.findRecording({ title: "Kandisa", artist: "Indian Ocean", album: "Best Of", key: "k" }))?.releaseGroupId).toBe("rgC");
+  });
 });

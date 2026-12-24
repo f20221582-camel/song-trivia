@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeTrack } from "../src/normalize";
+import { artistCandidates, normalizeTrack } from "../src/normalize";
 
 describe("normalizeTrack", () => {
   const n = (title: string, artist: string, album?: string) => normalizeTrack({ title, artist, album });
@@ -11,8 +11,9 @@ describe("normalizeTrack", () => {
   it("keeps meaningful punctuation", () => {
     expect(n("Tu Hai, Pt. 01", "Indian Ocean").title).toBe("Tu Hai, Pt. 01");
   });
-  it("keeps the first artist but never splits on &", () => {
-    expect(n("x", "Indian Ocean, Rahul Ram").artist).toBe("Indian Ocean");
+  it("keeps the full artist (commas can be part of a name) but drops featured artists", () => {
+    expect(n("x", "Earth, Wind & Fire").artist).toBe("Earth, Wind & Fire");
+    expect(n("x", "Indian Ocean, Rahul Ram").artist).toBe("Indian Ocean, Rahul Ram");
     expect(n("x", "A feat. B").artist).toBe("A");
     expect(n("x", "Vishal & Shekhar").artist).toBe("Vishal & Shekhar");
   });
@@ -20,5 +21,9 @@ describe("normalizeTrack", () => {
     const t = n("  Kandisa ", " Indian  Ocean ", "  ");
     expect(t.key).toBe("indian ocean|kandisa");
     expect(t.album).toBeUndefined();
+  });
+  it("tries the full artist first, then the first of a comma list", () => {
+    expect(artistCandidates("Indian Ocean, Rahul Ram")).toEqual(["Indian Ocean, Rahul Ram", "Indian Ocean"]);
+    expect(artistCandidates("Indian Ocean")).toEqual(["Indian Ocean"]);
   });
 });

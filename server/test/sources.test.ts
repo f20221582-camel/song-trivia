@@ -71,4 +71,25 @@ describe("gatherSources", () => {
     expect(g.match).toBe("recording");
     expect(g.entities[2].sources).toHaveLength(1);
   });
+  it("looksUpTheFullArtistBeforeSplittingOnCommas", async () => {
+    const asked: string[] = [];
+    const g = await createGatherer(fakeMb({ findRecording: async () => null,
+      findArtist: async (name) => { asked.push(name); return name === "Earth, Wind & Fire" ? { ...artist, name } : null; } }),
+      fakeWiki())(normalizeTrack({ title: "September", artist: "Earth, Wind & Fire" }));
+    expect(g.match).toBe("artist");
+    expect(asked).toEqual(["Earth, Wind & Fire"]);
+  });
+  it("fallsBackToTheFirstOfSeveralArtists", async () => {
+    const g = await createGatherer(fakeMb({ findRecording: async (t) => (t.artist === "Indian Ocean" ? rec : null) }), fakeWiki())(
+      normalizeTrack({ title: "Kandisa", artist: "Indian Ocean, Rahul Ram" }));
+    expect(g.match).toBe("recording");
+  });
+  it("marksResultsDegradedWhenASourceFailed", async () => {
+    const wikiDown = await createGatherer(fakeMb(), fakeWiki({ extract: async () => { throw new HttpError(500, "https://en.wikipedia.org/w"); } }))(track());
+    expect(wikiDown.entities[2].degraded).toBe(true);
+    expect(wikiDown.degraded).toBeFalsy();
+    const down = async () => { throw new HttpError(503, "https://musicbrainz.org/ws/2/recording"); };
+    expect((await createGatherer(fakeMb({ findRecording: down }), fakeWiki())(track())).degraded).toBe(true);
+    expect((await createGatherer(fakeMb(), fakeWiki())(track())).entities.some((e) => e.degraded)).toBe(false);
+  });
 });

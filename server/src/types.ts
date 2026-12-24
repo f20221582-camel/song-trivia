@@ -5,8 +5,10 @@ export interface NormalizedTrack { title: string; artist: string; album?: string
 
 export interface Source { id: string; about: About; name: "Wikipedia" | "MusicBrainz"; url: string; text: string }
 export interface SongInfo { title: string; artist: string; album?: string; year?: number; mbid?: string }
-export interface Entity { kind: About; cacheKey: string; label: string; sources: Source[] }
-export interface Gathered { match: "recording" | "artist" | "none"; song: SongInfo; entities: Entity[] }
+/** degraded: a source lookup failed, so these facts are cached only briefly. */
+export interface Entity { kind: About; cacheKey: string; label: string; sources: Source[]; degraded?: boolean }
+/** degraded: MusicBrainz was unreachable, so this result (even no_match) must not be cached long. */
+export interface Gathered { match: "recording" | "artist" | "none"; song: SongInfo; entities: Entity[]; degraded?: boolean }
 
 export interface SourcedFact { text: string; about: About; source: { name: string; url: string } }
 export interface UnverifiedFact { text: string; about: About }

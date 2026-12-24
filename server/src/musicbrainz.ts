@@ -30,6 +30,18 @@ function linksOf(relations: any[] | undefined): MbLinks {
   return links;
 }
 
+/**
+ * Which album a recording belongs to: the one the phone reports if it's among the releases,
+ * else the earliest original album (no compilation/live/etc. secondary type), else the earliest release.
+ */
+function pickReleaseGroup(releases: any[], album?: string): any | undefined {
+  const rgs = releases.map((r) => ({ rg: r?.["release-group"], date: String(r?.date || "9999") })).filter((x) => x.rg?.id);
+  const reported = album ? rgs.filter((x) => same(x.rg.title, album)) : [];
+  const originals = rgs.filter((x) => x.rg["primary-type"] === "Album" && !(x.rg["secondary-types"]?.length));
+  const pool = reported.length ? reported : originals.length ? originals : rgs;
+  return [...pool].sort((a, b) => a.date.localeCompare(b.date))[0]?.rg;
+}
+
 export function createMusicBrainz(http: Http) {
   const artist = async (id: string): Promise<MbArtist> => {
     const a = await http.getJson(`${MB}/artist/${id}?inc=url-rels&fmt=json`);
@@ -48,8 +60,7 @@ export function createMusicBrainz(http: Http) {
         if ((r.score ?? 0) < MIN_SCORE || !same(r.title, t.title)) continue;
         const credit = (r["artist-credit"] ?? []).find((c: any) => same(c.name, t.artist) || same(c.artist?.name, t.artist));
         if (!credit) continue;
-        const releases: any[] = r.releases ?? [];
-        const rg = (releases.find((x) => x["release-group"]?.["primary-type"] === "Album") ?? releases[0])?.["release-group"];
+        const rg = pickReleaseGroup(r.releases ?? [], t.album);
         return { id: r.id, title: r.title, artistId: credit.artist.id, artistName: credit.artist.name ?? credit.name,
           releaseGroupId: rg?.id };
       }
