@@ -15,20 +15,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -38,13 +44,19 @@ import androidx.core.content.edit
 import com.songtrivia.detect.ListenerStatus
 import com.songtrivia.detect.TriviaListenerService
 import com.songtrivia.nowplaying.NowPlayingScreen
+import com.songtrivia.nowplaying.nowPlayingContent
 import com.songtrivia.setup.PermissionState
 import com.songtrivia.setup.SetupScreen
 import com.songtrivia.setup.SetupState
 import com.songtrivia.setup.shouldOpenNotificationSettings
 import com.songtrivia.songpage.SongPage
 import com.songtrivia.songpage.songPageModel
+import com.songtrivia.ui.components.CoverHeader
+import com.songtrivia.ui.components.MessageCard
+import com.songtrivia.ui.components.rememberCoverLook
 import com.songtrivia.ui.theme.SongTriviaTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.flowOf
 
 class MainActivity : ComponentActivity() {
@@ -67,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 val track by ListenerStatus.nowPlaying.collectAsState()
                 val connected by ListenerStatus.connected.collectAsState()
                 val paused by graph.settings.paused.collectAsState()
+                val art by ListenerStatus.art.collectAsState()
                 val cached by remember(track?.key) {
                     track?.let { graph.store.song(it.key) } ?: flowOf(null)
                 }.collectAsState(initial = null)
@@ -95,10 +108,9 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = screen is Screen.Song) { route = backRoute }
 
                 val showSetup = setupState.shouldShowSetup(continued, forceSetup)
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                ) { inner ->
-                    Box(Modifier.padding(inner)) {
+                // Screens draw under the status bar themselves (the cover's colour runs up behind it).
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
                         if (showSetup) {
                             SetupScreen(
                                 state = setupState,
@@ -126,9 +138,9 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 Screen.NowPlaying -> NowPlayingScreen(
                                     track = track,
+                                    art = art,
                                     connected = connected,
-                                    cached = cached,
-                                    configured = graph.config.isConfigured,
+                                    content = nowPlayingContent(track, cached, graph.config.isConfigured, paused),
                                     paused = paused,
                                     onPausedChange = graph.settings::setPaused,
                                     onOpenLink = ::openLink,
@@ -139,7 +151,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenSetup = { forceSetup = true },
                                 )
-                                is Screen.Song -> SongScreen(screen.key)
+                                is Screen.Song -> SongScreen(screen.key, onBack = { route = backRoute })
                             }
                         }
                     }
@@ -149,14 +161,26 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun SongScreen(key: String) {
+    private fun SongScreen(key: String, onBack: () -> Unit) {
         val song by remember(key) { graph.store.song(key) }.collectAsState(initial = null)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
-            val s = song
-            if (s == null) {
-                Text("No trivia saved for this song.", style = MaterialTheme.typography.bodyLarge)
-            } else {
-                SongPage(songPageModel(s), ::openLink)
+        val cover by produceState<Bitmap?>(null, key) {
+            value = withContext(Dispatchers.IO) { graph.covers.cover(key) }
+        }
+        val look = rememberCoverLook(cover, key)
+        val model = song?.let(::songPageModel)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            CoverHeader(
+                look = look,
+                key = key,
+                title = model?.heading.orEmpty(),
+                subtitle = model?.subtitle.orEmpty(),
+                playing = false,
+                onBack = onBack,
+                onSettings = null,
+            )
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                if (model == null) MessageCard("No trivia saved for this song.") else SongPage(model, look.colour, ::openLink)
+                Spacer(Modifier.height(24.dp))
             }
         }
     }
