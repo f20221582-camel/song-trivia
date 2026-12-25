@@ -13,6 +13,8 @@ data class Section(val title: String, val facts: List<Fact>)
 data class SongPageModel(
     val heading: String,
     val subtitle: String,
+    /** The first short fact, shown big at the top; the sections leave it out. */
+    val hero: Fact?,
     val sections: List<Section>,
     val unverified: List<Fact>,
     val quote: Quote?,
@@ -29,18 +31,19 @@ private val SECTION_TITLES = mapOf(
 
 fun songPageModel(cached: CachedSong): SongPageModel = when (val r = cached.result) {
     is TriviaResult.Ready -> {
+        val hero = r.short.firstOrNull()
         val sections = About.entries.mapNotNull { about ->
-            val facts = (r.short + r.deep).filter { it.about == about }.distinctBy { it.text }
+            val facts = (r.short + r.deep).filter { it.about == about && it.text != hero?.text }.distinctBy { it.text }
             if (facts.isEmpty()) null else Section(SECTION_TITLES.getValue(about), facts)
         }
-        SongPageModel(r.song.title, subtitle(r.song), sections, r.unverified, quote = null, notice = null)
+        SongPageModel(r.song.title, subtitle(r.song), hero, sections, r.unverified, quote = null, notice = null)
     }
     is TriviaResult.AiUnavailable -> SongPageModel(
-        r.song.title, subtitle(r.song), emptyList(), emptyList(), r.quote,
+        r.song.title, subtitle(r.song), null, emptyList(), emptyList(), r.quote,
         notice = "Trivia will be written the next time this song plays.",
     )
     TriviaResult.NoMatch, is TriviaResult.Error -> SongPageModel(
-        "", "", emptyList(), emptyList(), null, notice = "No trivia found for this song.",
+        "", "", null, emptyList(), emptyList(), null, notice = "No trivia found for this song.",
     )
 }
 

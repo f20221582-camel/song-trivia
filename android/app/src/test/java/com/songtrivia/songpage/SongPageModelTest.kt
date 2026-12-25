@@ -23,10 +23,22 @@ class SongPageModelTest {
 
     @Test fun groupsFactsSongAlbumArtistAndDedupes() {
         val m = page(TriviaResult.Ready(kandisa, short = listOf(s1), deep = listOf(d2, s1.copy()), unverified = emptyList()))
-        assertEquals(listOf(Section("About the song", listOf(s1)), Section("About the artist", listOf(d2))), m.sections)
+        assertEquals(s1, m.hero)
+        assertEquals(listOf(Section("About the artist", listOf(d2))), m.sections)
         assertEquals("Kandisa", m.heading)
         assertNull(m.notice)
     }
+
+    @Test fun heroIsFirstShortFactAndLeavesTheSections() {
+        val m = page(TriviaResult.Ready(kandisa, short = listOf(s1), deep = listOf(d2), unverified = emptyList()))
+        assertEquals(s1, m.hero)
+        assertEquals(listOf(Section("About the artist", listOf(d2))), m.sections)
+    }
+
+    @Test fun noShortFactsNoHero() =
+        assertNull(page(TriviaResult.Ready(kandisa, short = emptyList(), deep = emptyList(), unverified = listOf(u))).hero)
+
+    @Test fun otherResultsHaveNoHero() = assertNull(page(TriviaResult.NoMatch).hero)
 
     @Test fun subtitleSkipsMissingParts() {
         assertEquals("Indian Ocean · Kandisa (2000)", page(TriviaResult.Ready(kandisa, listOf(s1), emptyList(), emptyList())).subtitle)
