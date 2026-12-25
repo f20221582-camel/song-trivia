@@ -40,14 +40,14 @@ import com.songtrivia.ui.theme.Raised
 import com.songtrivia.ui.theme.TextPrimary
 import com.songtrivia.ui.theme.TextSecondary
 
-private val CardShape = RoundedCornerShape(12.dp)
+private val CardShape = RoundedCornerShape(16.dp)
 
 /** The first fact, big, on the cover's colour (always dark enough for white text). */
 @Composable
 fun HeroCard(fact: Fact, colour: Color, onOpenLink: (String) -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.fillMaxWidth(), shape = CardShape, color = colour, contentColor = TextPrimary) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Did you know?", style = MaterialTheme.typography.labelLarge, color = TextPrimary.copy(alpha = 0.8f))
+            Text("Did you know?", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
             Text(fact.text, style = MaterialTheme.typography.titleLarge)
             fact.source?.let { SourcePill(it.name, { onOpenLink(it.url) }, container = Color.Black.copy(alpha = 0.25f)) }
         }

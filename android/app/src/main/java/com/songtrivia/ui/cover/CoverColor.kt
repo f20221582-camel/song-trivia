@@ -39,10 +39,15 @@ fun readableUnderWhite(color: Int): Int {
 
 fun fallbackColor(key: String): Int = FALLBACK_TONES[Math.floorMod(key.hashCode(), FALLBACK_TONES.size)]
 
-/** Palette glue: reads the four swatches from a cover. Slow on big bitmaps, so call it off the main thread. */
-fun swatchesOf(bitmap: Bitmap): CoverSwatches {
-    val p = Palette.from(bitmap).generate()
-    return CoverSwatches(p.darkVibrantSwatch?.rgb, p.vibrantSwatch?.rgb, p.darkMutedSwatch?.rgb, p.dominantSwatch?.rgb)
-}
+/**
+ * Palette glue: reads the four swatches from a cover, or null when its pixels can't be read (a recycled
+ * bitmap; a hardware bitmap that won't copy), so the caller falls back to the song's fixed tone.
+ */
+fun swatchesOf(bitmap: Bitmap): CoverSwatches? = runCatching {
+    // Palette reads pixels, which a hardware bitmap doesn't allow: work on a software copy.
+    val readable = if (bitmap.config == Bitmap.Config.HARDWARE) bitmap.copy(Bitmap.Config.ARGB_8888, false) else bitmap
+    val p = Palette.from(readable).generate()
+    CoverSwatches(p.darkVibrantSwatch?.rgb, p.vibrantSwatch?.rgb, p.darkMutedSwatch?.rgb, p.dominantSwatch?.rgb)
+}.getOrNull()
 
 private fun opaque(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b

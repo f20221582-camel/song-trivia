@@ -57,7 +57,7 @@ class TriviaNotifier(private val context: Context, private val covers: CoverSour
             .setContentIntent(openSong)
         val cover = covers.cover(songKey)
         builder.setColor(coverColor(cover?.let(::swatchesOf), songKey))
-        if (cover != null) builder.setLargeIcon(small(cover))
+        cover?.let { runCatching { small(it) }.getOrNull() }?.let(builder::setLargeIcon)
         if (card.showAnother) {
             val another = PendingIntent.getBroadcast(
                 context, songKey.hashCode(),

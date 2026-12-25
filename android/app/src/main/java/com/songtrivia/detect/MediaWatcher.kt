@@ -2,6 +2,7 @@ package com.songtrivia.detect
 
 import android.content.ComponentName
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSession
@@ -30,6 +31,8 @@ class MediaWatcher(
     private val debouncer = TrackDebouncer(DEBOUNCE_MS, CLEAR_AFTER_MS)
     private val watched = mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private val playingSince = mutableMapOf<MediaSession.Token, Long>()
+    private val covers = CoverCache<MediaSession.Token, Bitmap>()
+    private val coverChanged = mutableSetOf<MediaSession.Token>()
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
         sync(controllers.orEmpty())
@@ -51,6 +54,8 @@ class MediaWatcher(
         watched.values.forEach { (controller, callback) -> controller.unregisterCallback(callback) }
         watched.clear()
         playingSince.clear()
+        covers.clear()
+        coverChanged.clear()
         handler.removeCallbacksAndMessages(null)
     }
 
@@ -60,7 +65,10 @@ class MediaWatcher(
         controllers.filter { it.sessionToken !in watched }.forEach { controller ->
             val token = controller.sessionToken
             val callback = object : MediaController.Callback() {
-                override fun onMetadataChanged(metadata: MediaMetadata?) = evaluate()
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    coverChanged += token
+                    evaluate()
+                }
                 override fun onPlaybackStateChanged(state: PlaybackState?) = evaluate()
                 override fun onSessionDestroyed() {
                     forget(token)
@@ -76,16 +84,18 @@ class MediaWatcher(
     private fun forget(token: MediaSession.Token) {
         watched.remove(token)?.let { (controller, callback) -> controller.unregisterCallback(callback) }
         playingSince.remove(token)
+        covers.forget(token)
+        coverChanged.remove(token)
     }
 
     private fun evaluate() {
         val now = clock()
-        val metadata = ArrayList<MediaMetadata?>(watched.size)
+        val tokens = ArrayList<MediaSession.Token>(watched.size)
         val snapshots = watched.map { (token, pair) ->
             val controller = pair.first
             val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
             if (playing) playingSince.getOrPut(token) { now } else playingSince.remove(token)
-            metadata += controller.metadata
+            tokens += token
             SessionSnapshot(
                 track = controller.metadata?.let { m ->
                     TrackInfo.from(
@@ -102,8 +112,12 @@ class MediaWatcher(
             )
         }
         val picked = SessionPicker.pick(snapshots)
-        val pickedMeta = snapshots.indexOfFirst { it === picked }.takeIf { it >= 0 }?.let { metadata[it] }
-        ListenerStatus.setNowPlaying(picked?.track, pickedMeta?.let(::coverOf))
+        val pickedToken = snapshots.indexOfFirst { it === picked }.takeIf { it >= 0 }?.let { tokens[it] }
+        // Same bitmap object until the player sends new metadata, so the UI doesn't recolour on every playback tick.
+        val art = pickedToken?.let { token ->
+            covers.get(token, refresh = coverChanged.remove(token)) { watched[token]?.first?.metadata?.let(::coverOf) }
+        }
+        ListenerStatus.setNowPlaying(picked?.track, art)
         debouncer.onState(picked?.track, picked != null, now)
         if (debouncer.trackChangedAway()) onPlaybackStopped()
         // A fresh check per change. Earlier checks are not cancelled: an app that sends

@@ -173,7 +173,7 @@ private fun EmptyHeader(onOpenSetup: () -> Unit) {
 
 @Composable
 private fun PauseCard(paused: Boolean, onPausedChange: (Boolean) -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = Card) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Card) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Pause Song Trivia", style = MaterialTheme.typography.titleMedium, color = TextPrimary)

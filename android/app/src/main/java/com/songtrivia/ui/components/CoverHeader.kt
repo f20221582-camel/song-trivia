@@ -54,7 +54,7 @@ fun rememberCoverLook(cover: Bitmap?, key: String): CoverLook {
     val look by produceState(CoverLook(null, Color(fallbackColor(key))), cover, key) {
         value = withContext(Dispatchers.Default) {
             CoverLook(
-                image = cover?.let { displayBitmap(it).asImageBitmap() },
+                image = cover?.let { runCatching { displayBitmap(it).asImageBitmap() }.getOrNull() },
                 colour = Color(coverColor(cover?.let(::swatchesOf), key)),
             )
         }
