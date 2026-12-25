@@ -48,7 +48,7 @@ class TriviaNotifier(private val context: Context, private val covers: CoverSour
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_trivia)
             .setContentTitle(card.title)
             .setContentText(card.text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(card.text))

@@ -48,6 +48,12 @@ class TriviaNotifierTest {
         assertEquals(coverColor(swatchesOf(cover), key), notification.color)
     }
 
+    @Test fun statusBarShowsTheTriviaGlyph() {
+        val n = TriviaNotifier(app, CoverSource({ null to null }, { null })).apply { ensureChannel() }
+        n.showFact(key, song, listOf("song|a fact."), facts, 0)
+        assertEquals(com.songtrivia.R.drawable.ic_stat_trivia, posted().smallIcon.resId)
+    }
+
     @Test fun noCoverMeansNoLargeIcon() {
         val n = TriviaNotifier(app, CoverSource({ null to null }, { null })).apply { ensureChannel() }
         n.showFact(key, song, listOf("song|a fact."), facts, 0)
