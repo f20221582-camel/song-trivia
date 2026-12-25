@@ -41,7 +41,12 @@ class TriviaListenerService : NotificationListenerService() {
         val newWatcher = MediaWatcher(
             context = this,
             listenerComponent = ComponentName(this, TriviaListenerService::class.java),
-            onTrackReady = { track -> newScope.launch { coordinator.onTrackReady(track) } },
+            onTrackReady = { track ->
+                // Read the cover now, while the emitted track is the one playing, so it's saved under its own key.
+                val art = ListenerStatus.art.value.takeIf { ListenerStatus.nowPlaying.value?.key == track.key }
+                if (art != null) newScope.launch(Dispatchers.IO) { graph.artStore.save(track.key, art) }
+                newScope.launch { coordinator.onTrackReady(track) }
+            },
             onPlaybackStopped = coordinator::onPlaybackStopped,
         )
         watcher = newWatcher

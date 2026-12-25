@@ -80,10 +80,12 @@ class MediaWatcher(
 
     private fun evaluate() {
         val now = clock()
+        val metadata = ArrayList<MediaMetadata?>(watched.size)
         val snapshots = watched.map { (token, pair) ->
             val controller = pair.first
             val playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING
             if (playing) playingSince.getOrPut(token) { now } else playingSince.remove(token)
+            metadata += controller.metadata
             SessionSnapshot(
                 track = controller.metadata?.let { m ->
                     TrackInfo.from(
@@ -100,7 +102,8 @@ class MediaWatcher(
             )
         }
         val picked = SessionPicker.pick(snapshots)
-        ListenerStatus.setNowPlaying(picked?.track)
+        val pickedMeta = snapshots.indexOfFirst { it === picked }.takeIf { it >= 0 }?.let { metadata[it] }
+        ListenerStatus.setNowPlaying(picked?.track, pickedMeta?.let(::coverOf))
         debouncer.onState(picked?.track, picked != null, now)
         if (debouncer.trackChangedAway()) onPlaybackStopped()
         // A fresh check per change. Earlier checks are not cancelled: an app that sends
