@@ -9,6 +9,17 @@ describe("normalizeTrack", () => {
     expect(n("Song (feat. X)", "A").title).toBe("Song");
     expect(n("Song [Live]", "A").title).toBe("Song");
   });
+  it("drops a featured artist written without brackets", () => {
+    expect(n("Guess featuring billie eilish", "Charli xcx, Billie Eilish").title).toBe("Guess");
+    expect(n("Song feat. X", "A").title).toBe("Song");
+    expect(n("Song ft. X & Y", "A").title).toBe("Song");
+    expect(n("Song Feat X", "A").title).toBe("Song");
+  });
+  it("leaves words that only look like a feature alone", () => {
+    expect(n("Featuring", "A").title).toBe("Featuring");
+    expect(n("Feather", "A").title).toBe("Feather");
+    expect(n("Dancing with Myself", "A").title).toBe("Dancing with Myself");
+  });
   it("keeps meaningful punctuation", () => {
     expect(n("Tu Hai, Pt. 01", "Indian Ocean").title).toBe("Tu Hai, Pt. 01");
   });

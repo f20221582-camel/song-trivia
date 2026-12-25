@@ -6,11 +6,15 @@ const DASH_NOISE = /remaster|live|version|edit|mix|mono|stereo|acoustic/i;
 const ARTIST_SPLIT = /;| feat\. | ft\. | featuring /i;
 
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+// A featured artist written straight into the title, with no brackets: "Guess featuring billie eilish".
+// Needs a word before it and a name after it, so a song called "Featuring" or "Feather" is left alone.
+const BARE_FEATURE = /\s+(?:feat\.?|ft\.|featuring)\s+\S.*$/i;
 
 function cleanTitle(raw: string): string {
   let t = raw.replace(/\s*[([][^)\]]*[)\]]/g, (group) => (BRACKET_NOISE.test(group) ? "" : group));
   const dash = t.lastIndexOf(" - ");
   if (dash > 0 && DASH_NOISE.test(t.slice(dash + 3))) t = t.slice(0, dash);
+  t = t.replace(BARE_FEATURE, "");
   return tidy(t);
 }
 
