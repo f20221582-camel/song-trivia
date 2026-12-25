@@ -54,6 +54,7 @@ import com.songtrivia.songpage.SongPage
 import com.songtrivia.songpage.songPageModel
 import com.songtrivia.ui.components.CoverHeader
 import com.songtrivia.ui.components.MessageCard
+import com.songtrivia.ui.components.StatusBarScrim
 import com.songtrivia.ui.components.rememberCoverLook
 import com.songtrivia.ui.theme.SongTriviaTheme
 import kotlinx.coroutines.Dispatchers
@@ -173,7 +174,9 @@ class MainActivity : ComponentActivity() {
         }
         val look = rememberCoverLook(cover, key)
         val model = song?.let(::songPageModel)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             CoverHeader(
                 look = look,
                 key = key,
@@ -187,6 +190,8 @@ class MainActivity : ComponentActivity() {
                 if (model == null) MessageCard("No trivia saved for this song.") else SongPage(model, look.colour, ::openLink)
                 Spacer(Modifier.height(24.dp))
             }
+        }
+        StatusBarScrim(scroll)
         }
     }
 

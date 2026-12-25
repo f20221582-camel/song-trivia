@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -51,6 +52,7 @@ import com.songtrivia.ui.components.CoverHeader
 import com.songtrivia.ui.components.MessageCard
 import com.songtrivia.ui.components.PlayingBars
 import com.songtrivia.ui.components.ShimmerCard
+import com.songtrivia.ui.components.StatusBarScrim
 import com.songtrivia.ui.components.StatusPill
 import com.songtrivia.ui.components.rememberCoverLook
 import com.songtrivia.ui.theme.Accent
@@ -86,7 +88,9 @@ fun NowPlayingScreen(
     }
     val look = rememberCoverLook(art, track?.key ?: "")
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    val scroll = rememberScrollState()
+    Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
         AnimatedContent(
             targetState = track,
             contentKey = { it?.key },
@@ -134,6 +138,8 @@ fun NowPlayingScreen(
             PauseCard(paused, onPausedChange)
             Spacer(Modifier.height(24.dp))
         }
+    }
+    StatusBarScrim(scroll)
     }
 }
 
