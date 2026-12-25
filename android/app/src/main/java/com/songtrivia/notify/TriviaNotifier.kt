@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,9 +16,13 @@ import com.songtrivia.MainActivity
 import com.songtrivia.R
 import com.songtrivia.data.Fact
 import com.songtrivia.data.SongMeta
+import com.songtrivia.ui.cover.CoverSource
+import com.songtrivia.ui.cover.coverColor
+import com.songtrivia.ui.cover.scaledSize
+import com.songtrivia.ui.cover.swatchesOf
 
-/** Posts the app's single, silent fact card (ID 1001), replacing it in place. */
-class TriviaNotifier(private val context: Context) : Card {
+/** Posts the app's single, silent fact card (ID 1001), replacing it in place, with the song's cover and colour. */
+class TriviaNotifier(private val context: Context, private val covers: CoverSource) : Card {
 
     fun ensureChannel() {
         val channel = NotificationChannel(
@@ -50,6 +55,9 @@ class TriviaNotifier(private val context: Context) : Card {
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openSong)
+        val cover = covers.cover(songKey)
+        builder.setColor(coverColor(cover?.let(::swatchesOf), songKey))
+        if (cover != null) builder.setLargeIcon(small(cover))
         if (card.showAnother) {
             val another = PendingIntent.getBroadcast(
                 context, songKey.hashCode(),
@@ -71,6 +79,12 @@ class TriviaNotifier(private val context: Context) : Card {
     /** Removes the card, e.g. when the song is paused or the music app is closed. */
     override fun clear() {
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+    }
+
+    /** Players can send huge pictures; the card only needs a small one. */
+    private fun small(bitmap: Bitmap): Bitmap {
+        val (w, h) = scaledSize(bitmap.width, bitmap.height)
+        return if (w == bitmap.width && h == bitmap.height) bitmap else Bitmap.createScaledBitmap(bitmap, w, h, true)
     }
 
     private fun canPost(): Boolean =

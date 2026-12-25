@@ -27,7 +27,7 @@ class AnotherFactReceiver : BroadcastReceiver() {
             try {
                 val store = app.graph.store
                 val (song, facts) = nextCard(store, songKey, factIds, index) ?: return@launch
-                val notifier = TriviaNotifier(app)
+                val notifier = TriviaNotifier(app, app.graph.covers)
                 notifier.showFact(songKey, song, facts.map(FactPicker::factId), facts, index)
                 val shown = facts[Math.floorMod(index, facts.size)]
                 store.markShown(FactPicker.factId(shown), System.currentTimeMillis())

@@ -23,7 +23,7 @@ class TriviaListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         val graph = (application as TriviaApp).graph
-        val notifier = TriviaNotifier(this).also { it.ensureChannel() }
+        val notifier = TriviaNotifier(this, graph.covers).also { it.ensureChannel() }
         watcher?.stop()
         scope?.cancel()
         // A failed lookup must never take the app down; log only the error's type (no URL, no key).
