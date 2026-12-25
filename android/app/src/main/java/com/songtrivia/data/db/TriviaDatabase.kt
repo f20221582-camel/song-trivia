@@ -67,9 +67,6 @@ interface TriviaDao {
 
     @Query("UPDATE songs SET lastPlayedAt = :nowMs WHERE `key` = :key") suspend fun touch(key: String, nowMs: Long)
 
-    @Query("SELECT * FROM songs WHERE status != 'no_match' ORDER BY lastPlayedAt DESC")
-    fun history(): Flow<List<SongRow>>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun upsertShown(row: ShownRow)
     @Query("SELECT * FROM shown WHERE factId IN (:ids)") suspend fun shown(ids: List<String>): List<ShownRow>
 }

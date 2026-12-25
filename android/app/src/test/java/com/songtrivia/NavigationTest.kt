@@ -12,9 +12,11 @@ class NavigationTest {
     }
 
     @Test fun screensSurviveRotation() {
-        for (s in listOf(Screen.NowPlaying, Screen.History, Screen.Song("indian ocean|kandisa"))) {
+        for (s in listOf(Screen.NowPlaying, Screen.Song("indian ocean|kandisa"))) {
             assertEquals(s, screenFromRoute(s.toRoute()))
         }
         assertEquals(Screen.NowPlaying, screenFromRoute("junk"))
     }
+
+    @Test fun oldHistoryRouteOpensNowPlaying() = assertEquals(Screen.NowPlaying, screenFromRoute("history"))
 }

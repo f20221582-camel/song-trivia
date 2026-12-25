@@ -3,11 +3,11 @@ package com.songtrivia.data
 import com.songtrivia.data.db.TriviaDatabase
 import com.songtrivia.detect.TrackInfo
 import java.io.IOException
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -102,7 +102,7 @@ class TriviaRepositoryTest {
         next = { TriviaResult.NoMatch }
         assertEquals(oldReady, repo().lookup(track))
         assertEquals(oldReady, store.cached(key)!!.result)
-        assertEquals(listOf(key), store.history().first().map { it.key })
+        assertTrue(store.cached(key)!!.result is TriviaResult.Ready)
     }
 
     @Test fun degradedNoMatchIsRetriedSoon() = runTest {

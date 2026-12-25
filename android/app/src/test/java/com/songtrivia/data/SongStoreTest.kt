@@ -45,15 +45,6 @@ class SongStoreTest {
         assertNull(store.cached("k"))
     }
 
-    @Test fun historyIsNewestFirstAndSkipsNoMatch() = runTest {
-        store.save("old", readyResult, 1)
-        store.save("new", readyResult, 2)
-        store.save("pod", TriviaResult.NoMatch, 3)
-        store.touch("old", 9)
-        assertEquals(listOf("old", "new"), store.history().first().map { it.key })
-        assertEquals(TriviaResult.NoMatch, store.cached("pod")!!.result)
-    }
-
     @Test fun shownTimesPersist() = runTest {
         store.markShown("artist|x", 10)
         store.markShown("artist|x", 20)

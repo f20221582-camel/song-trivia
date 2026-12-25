@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import com.songtrivia.detect.ListenerStatus
 import com.songtrivia.detect.TriviaListenerService
-import com.songtrivia.history.HistoryScreen
 import com.songtrivia.nowplaying.NowPlayingScreen
 import com.songtrivia.setup.PermissionState
 import com.songtrivia.setup.SetupScreen
@@ -100,24 +97,6 @@ class MainActivity : ComponentActivity() {
                 val showSetup = setupState.shouldShowSetup(continued, forceSetup)
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    bottomBar = {
-                        if (!showSetup) {
-                            NavigationBar {
-                                NavigationBarItem(
-                                    selected = screen == Screen.NowPlaying,
-                                    onClick = { route = Screen.NowPlaying.toRoute() },
-                                    icon = {},
-                                    label = { Text("Now playing") },
-                                )
-                                NavigationBarItem(
-                                    selected = screen == Screen.History,
-                                    onClick = { route = Screen.History.toRoute() },
-                                    icon = {},
-                                    label = { Text("History") },
-                                )
-                            }
-                        }
-                    },
                 ) { inner ->
                     Box(Modifier.padding(inner)) {
                         if (showSetup) {
@@ -160,10 +139,6 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onOpenSetup = { forceSetup = true },
                                 )
-                                Screen.History -> {
-                                    val rows by graph.store.history().collectAsState(initial = emptyList())
-                                    HistoryScreen(rows, onOpen = ::openSong)
-                                }
                                 is Screen.Song -> SongScreen(screen.key)
                             }
                         }

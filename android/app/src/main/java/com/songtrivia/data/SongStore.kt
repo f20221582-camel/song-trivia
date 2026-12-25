@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.combine
 /** A song's stored answer. */
 data class CachedSong(val key: String, val result: TriviaResult, val fetchedAt: Long, val lastPlayedAt: Long)
 
-/** The phone's copy of every answer, plus which facts were shown when. Serves History and offline plays. */
+/** The phone's copy of every answer, plus which facts were shown when. Serves offline plays and song pages. */
 class SongStore(private val dao: TriviaDao) {
 
     /** Replaces everything stored for [key]. [TriviaResult.Error] is never stored. */
@@ -31,9 +31,6 @@ class SongStore(private val dao: TriviaDao) {
 
     fun song(key: String): Flow<CachedSong?> =
         combine(dao.songFlow(key), dao.factsFlow(key)) { row, facts -> row?.let { toCached(it, facts) } }
-
-    /** Songs with something to show (not no_match), most recently played first. */
-    fun history(): Flow<List<SongRow>> = dao.history()
 
     suspend fun lastShown(factIds: List<String>): Map<String, Long> =
         if (factIds.isEmpty()) emptyMap() else dao.shown(factIds).associate { it.factId to it.lastShownAt }
