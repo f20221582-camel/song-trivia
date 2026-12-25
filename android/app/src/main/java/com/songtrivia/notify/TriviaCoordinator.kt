@@ -39,6 +39,11 @@ class TriviaCoordinator(
         markShown(ids.first())
     }
 
+    /** "Pause Song Trivia" was turned off: look up the song already playing, as if it had just started. */
+    suspend fun onUnpaused(current: TrackInfo?) {
+        if (current != null) onTrackReady(current)
+    }
+
     /** Playback stopped, or the app was paused: drop the card and any lookup still running. */
     fun onPlaybackStopped() {
         generation.incrementAndGet()

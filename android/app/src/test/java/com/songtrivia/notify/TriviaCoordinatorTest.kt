@@ -54,6 +54,17 @@ class TriviaCoordinatorTest {
         assertEquals(listOf(FactPicker.factId(songFact)), marked)
     }
 
+    @Test fun unpausingShowsTheCardForTheSongPlaying() = runTest {
+        coordinator { readyWith(short = listOf(songFact)) }.onUnpaused(trackA)
+        assertEquals(trackA.key, card.shown.single().songKey)
+    }
+
+    @Test fun unpausingWithNothingPlayingDoesNothing() = runTest {
+        coordinator { readyWith(short = listOf(songFact)) }.onUnpaused(null)
+        assertEquals(0, lookups)
+        assertTrue(card.shown.isEmpty())
+    }
+
     @Test fun readyWithNoSourcedFactsPostsNothing() = runTest {
         coordinator { readyWith(short = emptyList()) }.onTrackReady(trackA)
         assertTrue(card.shown.isEmpty())

@@ -31,4 +31,13 @@ class NowPlayingContentTest {
 
     @Test fun otherwiseLooking() =
         assertEquals(NowPlayingContent.Looking, nowPlayingContent(track, null, configured = true, paused = false))
+
+    @Test fun unreachableForThisSong() =
+        assertEquals(NowPlayingContent.Unreachable, nowPlayingContent(track, null, configured = true, paused = false, unreachableKey = track.key))
+
+    @Test fun unreachableForAnotherSongStillLooks() =
+        assertEquals(NowPlayingContent.Looking, nowPlayingContent(track, null, configured = true, paused = false, unreachableKey = "x|y"))
+
+    @Test fun pausedWinsOverUnreachable() =
+        assertEquals(NowPlayingContent.Paused, nowPlayingContent(track, null, configured = true, paused = true, unreachableKey = track.key))
 }

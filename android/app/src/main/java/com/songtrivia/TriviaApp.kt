@@ -8,6 +8,7 @@ import com.songtrivia.data.TriviaConfig
 import com.songtrivia.data.TriviaRepository
 import com.songtrivia.data.db.TriviaDatabase
 import com.songtrivia.detect.ListenerStatus
+import com.songtrivia.notify.TriviaNotifier
 import com.songtrivia.ui.cover.ArtStore
 import com.songtrivia.ui.cover.CoverSource
 import java.io.File
@@ -30,7 +31,11 @@ class AppGraph(context: Context) {
         store = store,
         api = if (config.isConfigured) HttpTriviaApi(config) else null,
         now = System::currentTimeMillis,
+        onUnreachable = ListenerStatus::setUnreachable,
     )
+
+    /** The pause switch; clears the card itself, so it works with detection disconnected. */
+    val pause: PauseControl by lazy { PauseControl(settings, TriviaNotifier(context.applicationContext, covers)) }
 }
 
 class TriviaApp : Application() {

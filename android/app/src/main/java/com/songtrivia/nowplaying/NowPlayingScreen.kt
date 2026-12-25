@@ -131,6 +131,7 @@ fun NowPlayingScreen(
                         ShimmerCard()
                     }
                     NowPlayingContent.Paused -> MessageCard("Song Trivia is paused.")
+                    NowPlayingContent.Unreachable -> MessageCard("Couldn't reach the trivia server. It will try again next time this song plays.")
                     NowPlayingContent.NotConfigured -> MessageCard("Server not set up: see README")
                     NowPlayingContent.Nothing -> Unit
                 }

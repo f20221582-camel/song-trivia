@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -20,10 +21,12 @@ import kotlinx.coroutines.launch
 class TriviaListenerService : NotificationListenerService() {
     private var watcher: MediaWatcher? = null
     private var scope: CoroutineScope? = null
+    private var notifier: TriviaNotifier? = null
 
     override fun onListenerConnected() {
         val graph = (application as TriviaApp).graph
         val notifier = TriviaNotifier(this, graph.covers).also { it.ensureChannel() }
+        this.notifier = notifier
         watcher?.stop()
         scope?.cancel()
         // A failed lookup must never take the app down; log only the error's type (no URL, no key).
@@ -50,14 +53,22 @@ class TriviaListenerService : NotificationListenerService() {
             onPlaybackStopped = coordinator::onPlaybackStopped,
         )
         watcher = newWatcher
-        // Turning on "Pause Song Trivia" removes the current card.
-        newScope.launch { graph.settings.paused.collect { paused -> if (paused) coordinator.onPlaybackStopped() } }
+        // Turning "Pause Song Trivia" on removes the card; turning it off looks up the song already playing.
+        // drop(1) skips the value at connect time, so connecting never posts twice.
+        newScope.launch {
+            graph.settings.paused.drop(1).collect { paused ->
+                if (paused) coordinator.onPlaybackStopped() else coordinator.onUnpaused(ListenerStatus.nowPlaying.value)
+            }
+        }
         // Only report "connected" if session access actually works.
         ListenerStatus.setConnected(newWatcher.start())
     }
 
     override fun onListenerDisconnected() {
         ListenerStatus.setConnected(false)
+        // No detection means no way to know the song stopped, so don't leave a stale card up.
+        notifier?.clear()
+        notifier = null
         watcher?.stop()
         watcher = null
         scope?.cancel()

@@ -11,6 +11,8 @@ class TriviaRepository(
     private val store: SongStore,
     private val api: TriviaApi?,
     private val now: () -> Long,
+    /** Told the song's key when a server attempt failed and the phone has nothing to show; null once it has. */
+    private val onUnreachable: (String?) -> Unit = {},
 ) {
     suspend fun lookup(track: TrackInfo): TriviaResult? {
         val key = track.key
@@ -33,10 +35,12 @@ class TriviaRepository(
         val weaker = fresh is TriviaResult.AiUnavailable || fresh is TriviaResult.NoMatch
         if (fresh != null && fresh !is TriviaResult.Error && !(weaker && cached?.result is TriviaResult.Ready)) {
             store.save(key, fresh, now())
+            onUnreachable(null)
             return fresh
         }
         // Server unreachable or failing: fall back to whatever answer the phone already has.
         val fallback = cached?.result?.takeIf { it is TriviaResult.Ready || it is TriviaResult.AiUnavailable }
+        onUnreachable(if (fallback == null && (fresh == null || fresh is TriviaResult.Error)) key else null)
         return fallback?.let { touched(key, it) }
     }
 

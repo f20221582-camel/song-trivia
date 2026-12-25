@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
                 val connected by ListenerStatus.connected.collectAsState()
                 val paused by graph.settings.paused.collectAsState()
                 val art by ListenerStatus.art.collectAsState()
+                val unreachableKey by ListenerStatus.unreachableKey.collectAsState()
                 val cached by remember(track?.key) {
                     track?.let { graph.store.song(it.key) } ?: flowOf(null)
                 }.collectAsState(initial = null)
@@ -146,9 +147,9 @@ class MainActivity : ComponentActivity() {
                                     track = track,
                                     art = art,
                                     connected = connected,
-                                    content = nowPlayingContent(track, cached, graph.config.isConfigured, paused),
+                                    content = nowPlayingContent(track, cached, graph.config.isConfigured, paused, unreachableKey),
                                     paused = paused,
-                                    onPausedChange = graph.settings::setPaused,
+                                    onPausedChange = graph.pause::setPaused,
                                     onOpenLink = ::openLink,
                                     onReconnect = {
                                         NotificationListenerService.requestRebind(

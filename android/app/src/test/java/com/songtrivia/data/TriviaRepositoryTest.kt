@@ -27,7 +27,7 @@ class TriviaRepositoryTest {
     private var next: () -> TriviaResult = { error("server not expected") }
     private val api = TriviaApi { calls++; next() }
 
-    private fun repo(api: TriviaApi? = this.api) = TriviaRepository(store, api) { now }
+    private fun repo(api: TriviaApi? = this.api) = TriviaRepository(store, api, { now })
     private val oldReady = readyWith()
     private val newReady = readyWith(short = listOf(albumFact))
     private val aiDown = TriviaResult.AiUnavailable(kandisa, null)
@@ -65,6 +65,34 @@ class TriviaRepositoryTest {
         next = { TriviaResult.NoMatch }
         assertEquals(TriviaResult.NoMatch, repo().lookup(track))
         assertEquals(1, calls)
+    }
+
+    private val reports = mutableListOf<String?>()
+    private fun reporting() = TriviaRepository(store, api, { now }, onUnreachable = { reports += it })
+
+    @Test fun unreachableWithNothingSavedIsReported() = runTest {
+        next = { throw IOException("offline") }
+        reporting().lookup(track)
+        assertEquals(listOf<String?>(key), reports)
+    }
+
+    @Test fun serverErrorWithNothingSavedIsReported() = runTest {
+        next = { TriviaResult.Error("HTTP 401") }
+        reporting().lookup(track)
+        assertEquals(listOf<String?>(key), reports)
+    }
+
+    @Test fun fallbackClearsTheReport() = runTest {
+        store.save(key, oldReady, now - 40 * day)
+        next = { throw IOException("offline") }
+        reporting().lookup(track)
+        assertEquals(listOf<String?>(null), reports)
+    }
+
+    @Test fun freshReplyClearsTheReport() = runTest {
+        next = { newReady }
+        reporting().lookup(track)
+        assertEquals(listOf<String?>(null), reports)
     }
 
     @Test fun offlineWithNoCacheReturnsNullAndStoresNothing() = runTest {
