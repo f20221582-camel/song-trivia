@@ -1,7 +1,8 @@
 export type About = "song" | "album" | "artist";
 
 export interface TrackQuery { title: string; artist: string; album?: string; durationMs?: number }
-export interface NormalizedTrack { title: string; artist: string; album?: string; key: string }
+/** [titles] and [artists]: the readings of a messy title or credit to try, best first ([title] and [artist] lead). */
+export interface NormalizedTrack { title: string; artist: string; album?: string; key: string; titles: string[]; artists: string[] }
 
 export interface Source { id: string; about: About; name: "Wikipedia" | "MusicBrainz"; url: string; text: string }
 export interface SongInfo { title: string; artist: string; album?: string; year?: number; mbid?: string }

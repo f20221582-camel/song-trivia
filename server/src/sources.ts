@@ -1,6 +1,6 @@
 import { HttpError } from "./http";
 import type { MbArtist, MbLinks, MbReleaseGroup, MusicBrainz } from "./musicbrainz";
-import { artistCandidates, mentionsName, sameName } from "./normalize";
+import { mentionsName, sameName } from "./normalize";
 import type { About, Entity, Gathered, NormalizedTrack, SongInfo, Source } from "./types";
 import type { Wiki } from "./wiki";
 
@@ -10,6 +10,16 @@ const ARTIST_SUFFIX = /\s*\((band|musician|singer|group|composer)\)$/i;
 const MUSIC_WORDS = /\b(band|singer|musician|composer|rapper|songwriter|record producer|music group|duo|vocalist|lyricist|playback)\b/i;
 
 type Draft = Omit<Source, "id">;
+/** MusicBrainz allows about one request a second, so only the likeliest readings are tried there. */
+const MB_SONG_TRIES = 4;
+const MB_ARTIST_TRIES = 3;
+const WIKI_SONG_TRIES = 6;
+
+/** Each title with each artist, best first, skipping an "artist" that is the title itself. */
+function readings(t: NormalizedTrack, max: number): NormalizedTrack[] {
+  return t.titles.flatMap((title) => t.artists.filter((a) => !sameName(a, title)).map((artist) => ({ ...t, title, artist })))
+    .slice(0, max);
+}
 
 function region(code?: string): string | undefined {
   if (!code) return undefined;
@@ -82,18 +92,22 @@ export function createGatherer(mb: MusicBrainz, wiki: Wiki) {
     return null;
   }
 
-  async function wikipediaSong(t: NormalizedTrack, artist: string): Promise<Entity | null> {
-    const title = (await wiki.searchTitles(`"${t.title}" ${artist}`))
-      .find((x) => sameName(x.replace(/\s*\([^)]*\)$/, ""), t.title));
+  async function wikipediaSong(r: NormalizedTrack): Promise<Entity | null> {
+    const title = (await wiki.searchTitles(`"${r.title}" ${r.artist}`))
+      .find((x) => sameName(x.replace(/\s*\([^)]*\)$/, ""), r.title));
     const page = title ? await wiki.extract("en", title) : null;
-    if (!page || !mentionsName(page.text, artist)) return null;
+    if (!page || !mentionsName(page.text, r.artist)) return null;
     return entity("song", `song:wp:${page.title.toLowerCase()}`, page.title,
       [{ about: "song", name: "Wikipedia", url: page.url, text: page.text }]);
   }
 
+  /** A Wikipedia page about the song itself. A failed lookup only costs the song facts. */
+  const songOnWikipedia = (t: NormalizedTrack) =>
+    firstOf(readings(t, WIKI_SONG_TRIES), wikipediaSong).catch(() => null);
+
   async function viaMusicBrainz(t: NormalizedTrack): Promise<Gathered> {
-    const names = artistCandidates(t.artist);
-    const rec = await firstOf(names, (artist) => mb.findRecording({ ...t, artist }));
+    const names = t.artists;
+    const rec = await firstOf(readings(t, MB_SONG_TRIES), (r) => mb.findRecording(r));
     if (rec) {
       const rg = rec.releaseGroupId ? await mb.releaseGroup(rec.releaseGroupId) : null;
       const a = await mb.artist(rec.artistId);
@@ -111,20 +125,25 @@ export function createGatherer(mb: MusicBrainz, wiki: Wiki) {
       ]);
       return { match: "recording", song, entities };
     }
-    const a = await firstOf(names, (name) => mb.findArtist(name));
+    // No recording: the artist, plus a Wikipedia page about the song if there is one.
+    const songPage = songOnWikipedia(t);
+    const a = await firstOf(names.slice(0, MB_ARTIST_TRIES), (name) => mb.findArtist(name));
     if (a) {
       const rg = t.album ? await mb.findReleaseGroup(t.album, a.name) : null;
-      const entities = await Promise.all([...(rg ? [albumEntity(rg, a.name)] : []), artistEntity(a)]);
-      return { match: "artist", song: { title: t.title, artist: a.name, album: rg?.title ?? t.album, year: rg?.firstReleaseYear }, entities };
+      const found = await Promise.all([songPage, ...(rg ? [albumEntity(rg, a.name)] : []), artistEntity(a)]);
+      const entities = found.filter((e): e is Entity => e !== null);
+      return { match: found[0] ? "recording" : "artist",
+        song: { title: t.title, artist: a.name, album: rg?.title ?? t.album, year: rg?.firstReleaseYear }, entities };
     }
-    const wpArtist = await firstOf(names, wikipediaArtist);
-    return wpArtist ? { match: "artist", song: inputSong(t), entities: [wpArtist] } : noMatch(t);
+    const [song, wpArtist] = await Promise.all([songPage, firstOf(names, wikipediaArtist)]);
+    const entities = [song, wpArtist].filter((e): e is Entity => e !== null);
+    return entities.length ? { match: song ? "recording" : "artist", song: inputSong(t), entities } : noMatch(t);
   }
 
   async function viaWikipedia(t: NormalizedTrack): Promise<Gathered> {
-    const names = artistCandidates(t.artist);
+    // MusicBrainz is already down: a Wikipedia failure too just means fewer (or no) facts this time.
     const [songPage, artistPage] = await Promise.all([
-      firstOf(names, (artist) => wikipediaSong(t, artist)), firstOf(names, wikipediaArtist)]);
+      songOnWikipedia(t), firstOf(t.artists, wikipediaArtist).catch(() => null)]);
     const entities = [songPage, artistPage].filter((e): e is Entity => e !== null);
     const match = songPage ? "recording" : artistPage ? "artist" : "none";
     return { match, song: inputSong(t), entities, degraded: true };

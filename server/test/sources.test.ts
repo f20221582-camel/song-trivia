@@ -109,4 +109,39 @@ describe("gatherSources", () => {
     const g = await createGatherer(fakeMb({ findRecording: async () => { throw new HttpError(503, "https://musicbrainz.org/x"); } }), wiki)(t);
     expect(g.entities.map((e) => e.label)).toEqual(["A. R. Rahman"]);
   });
+  const mbDown = async () => { throw new HttpError(503, "https://musicbrainz.org/x"); };
+  const songPage = (title: string, mentions: string) => fakeWiki({
+    searchTitles: async (q) => (q.startsWith('"') ? [title] : []),
+    extract: async (lang, t) => ({ lang, title: t, url: `https://${lang}.wikipedia.org/wiki/${t}`, text: `${t} is a song by ${mentions}.` }) });
+  it("findsTheSongFromAYouTubeVideoTitle", async () => {
+    const asked: string[] = [];
+    const wiki = songPage("Jatt Don't Care", "Karan Aujla");
+    const search = wiki.searchTitles;
+    wiki.searchTitles = async (q) => { asked.push(q); return search(q); };
+    const g = await createGatherer(fakeMb({ findRecording: mbDown }), wiki)(
+      normalizeTrack({ title: "Jatt Don't Care (Official Video) | Karan Aujla | Rehaan Records", artist: "Rehaan Records" }));
+    expect(g.entities.map((e) => `${e.kind}:${e.label}`)).toContain("song:Jatt Don't Care");
+    expect(asked[0]).toBe('"Jatt Don\'t Care" Karan Aujla');
+  });
+  it("findsASongPageSpelledDifferently", async () => {
+    const g = await createGatherer(fakeMb({ findRecording: mbDown }), songPage("Lag Jaa Gale", "Lata Mangeshkar"))(
+      normalizeTrack({ title: "Lag Ja Gale", artist: "Lata Mangeshkar" }));
+    expect(g.entities[0]).toMatchObject({ kind: "song", label: "Lag Jaa Gale" });
+  });
+  it("triesTheOtherSideOfADash", async () => {
+    const mb = fakeMb({ findRecording: async (t) => (t.title === "Softly" && t.artist === "Karan Aujla" ? rec : null) });
+    const g = await createGatherer(mb, fakeWiki())(normalizeTrack({ title: "Karan Aujla - Softly", artist: "Rehaan Records" }));
+    expect(g.match).toBe("recording");
+  });
+  it("triesAtMostFourSongSearchesOnMusicBrainz", async () => {
+    let calls = 0;
+    const mb = fakeMb({ findRecording: async () => { calls++; return null; } });
+    await createGatherer(mb, fakeWiki())(normalizeTrack({ title: "A - B | C | D | E | F", artist: "G" }));
+    expect(calls).toBe(4);
+  });
+  it("aSlowWikipediaDuringTheBackupSearchIsNotAnError", async () => {
+    const slow = async () => { throw new HttpError(0, "https://en.wikipedia.org/w/api.php"); };
+    const g = await createGatherer(fakeMb({ findRecording: mbDown }), fakeWiki({ searchTitles: slow }))(track());
+    expect(g).toMatchObject({ match: "none", entities: [], degraded: true });
+  });
 });

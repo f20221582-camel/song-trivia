@@ -51,10 +51,23 @@ describe("handleTrivia", () => {
     await handleTrivia({ title: "Bandeh", artist: "Indian Ocean" }, d);
     expect(writer.calls).toEqual(["song:r1", "artist:a1", "song:r2"]);
   });
+  it("answersSavedBeforeTheSearchImprovedAreIgnored", async () => {
+    const { d, kv, gathers } = deps(all3);
+    await kv.put("nomatch:indian ocean|kandisa", true, 60);
+    await kv.put("trivia:indian ocean|kandisa", { status: "no_match" }, 60);
+    expect((await handleTrivia(q, d)).status).toBe("ready");
+    expect(gathers()).toBe(1);
+  });
+  it("aSongWithNoUsableFactsIsNoMatch", async () => {
+    const empty: FactWriter = { write: async () => ({ short: [], deep: [], unverified: [] }) };
+    const { d, kv } = deps(all3, empty);
+    expect(await handleTrivia(q, d)).toEqual({ status: "no_match" });
+    expect(kv.puts.some((p) => p.key.startsWith("trivia2:"))).toBe(false);
+  });
   it("noMatchIsCachedForSevenDays", async () => {
     const { d, kv, gathers } = deps(() => ({ match: "none", song: { title: "y", artist: "x" }, entities: [] }));
     expect(await handleTrivia({ title: "y", artist: "x" }, d)).toEqual({ status: "no_match" });
-    expect(kv.puts).toContainEqual({ key: "nomatch:x|y", ttl: 604800 });
+    expect(kv.puts).toContainEqual({ key: "nomatch2:x|y", ttl: 604800 });
     await handleTrivia({ title: "y", artist: "x" }, d);
     expect(gathers()).toBe(1);
   });
@@ -64,7 +77,7 @@ describe("handleTrivia", () => {
     const r = await handleTrivia(q, d);
     expect(r).toEqual({ status: "ai_unavailable", song: { title: "Kandisa", artist: "Indian Ocean" },
       quote: { text: "The song is based on an old Aramaic hymn from Kerala.", source: { name: "Wikipedia", url: "https://en.wikipedia.org/wiki/song" } } });
-    expect(kv.puts.some((p) => p.key.startsWith("trivia:"))).toBe(false);
+    expect(kv.puts.some((p) => p.key.startsWith("trivia2:"))).toBe(false);
   });
   it("unverifiedIsKeptOutOfShort", async () => {
     const writer: FactWriter = { write: async () => ({ short: [{ text: "made up", sourceId: "S1", excerpt: "a claim not in the source" }], deep: [], unverified: [] }) };
@@ -84,11 +97,11 @@ describe("handleTrivia", () => {
     await handleTrivia(q, d);
     expect(kv.puts).toContainEqual({ key: "facts:artist:a1", ttl: 3600 });
     expect(kv.puts).toContainEqual({ key: "facts:song:r1", ttl: 7776000 });
-    expect(kv.puts).toContainEqual({ key: "trivia:indian ocean|kandisa", ttl: 3600 });
+    expect(kv.puts).toContainEqual({ key: "trivia2:indian ocean|kandisa", ttl: 3600 });
   });
   it("writesEntitiesConcurrently", async () => {
     let started = 0; let release!: () => void; const allStarted = new Promise<void>((r) => { release = r; });
-    const writer: FactWriter = { write: async () => { if (++started === 3) release(); await allStarted; return { short: [], deep: [], unverified: [] }; } };
+    const writer: FactWriter = { write: async () => { if (++started === 3) release(); await allStarted; return { short: good("x", 1), deep: [], unverified: [] }; } };
     const r = await handleTrivia(q, deps(all3, writer).d);
     expect(r.status).toBe("ready");
   }, 2000);

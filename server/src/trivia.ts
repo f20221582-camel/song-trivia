@@ -15,6 +15,9 @@ const NOMATCH_TTL = 7 * DAY;
 const DEGRADED_TTL = HOUR; // a source was down: try again soon instead of keeping a thin answer
 const SHORT_TOTAL = 5;
 const ORDER: About[] = ["song", "album", "artist"];
+// Bumped when the search improves, so songs it used to miss are looked up again.
+const TRIVIA = "trivia2:";
+const NOMATCH = "nomatch2:";
 
 export interface TriviaDeps {
   kv: KvStore;
@@ -26,13 +29,13 @@ export interface TriviaDeps {
 /** POST /v1/trivia: identify the song, get (cached) facts per entity, compose and cache the answer. */
 export async function handleTrivia(q: TrackQuery, d: TriviaDeps): Promise<TriviaResponse> {
   const t = normalizeTrack(q);
-  const cached = await d.kv.get<TriviaResponse>(`trivia:${t.key}`);
+  const cached = await d.kv.get<TriviaResponse>(`${TRIVIA}${t.key}`);
   if (cached) return cached;
-  if (await d.kv.get(`nomatch:${t.key}`)) return { status: "no_match" };
+  if (await d.kv.get(`${NOMATCH}${t.key}`)) return { status: "no_match" };
 
   const g = await d.gather(t);
   if (g.match === "none" || g.entities.length === 0) {
-    if (!g.degraded) await d.kv.put(`nomatch:${t.key}`, true, NOMATCH_TTL);
+    if (!g.degraded) await d.kv.put(`${NOMATCH}${t.key}`, true, NOMATCH_TTL);
     return { status: "no_match" };
   }
 
@@ -70,6 +73,11 @@ export async function handleTrivia(q: TrackQuery, d: TriviaDeps): Promise<Trivia
     generatedAt: d.now().toISOString(),
   };
   const degraded = g.degraded || g.entities.some((e) => e.degraded);
-  await d.kv.put(`trivia:${t.key}`, result, degraded ? DEGRADED_TTL : TRIVIA_TTL);
+  if (result.short.length === 0 && result.unverified.length === 0 && ORDER.every((k) => result.deep[k].length === 0)) {
+    // The pages had nothing usable about this song.
+    if (!degraded) await d.kv.put(`${NOMATCH}${t.key}`, true, NOMATCH_TTL);
+    return { status: "no_match" };
+  }
+  await d.kv.put(`${TRIVIA}${t.key}`, result, degraded ? DEGRADED_TTL : TRIVIA_TTL);
   return result;
 }

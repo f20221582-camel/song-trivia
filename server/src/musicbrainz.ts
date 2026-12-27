@@ -64,7 +64,7 @@ export function createMusicBrainz(http: Http) {
   };
 
   return {
-    async findRecording(t: NormalizedTrack): Promise<MbRecording | null> {
+    async findRecording(t: Pick<NormalizedTrack, "title" | "artist" | "album">): Promise<MbRecording | null> {
       const base = `recording:${luceneQuote(t.title)} AND artist:${luceneQuote(t.artist)}`;
       // The phone's album narrows hundreds of takes to the right one; search widely only if that finds nothing.
       const queries = t.album ? [search("recording", `${base} AND release:${luceneQuote(t.album)}`, 10), search("recording", base, WIDE_LIMIT)]
